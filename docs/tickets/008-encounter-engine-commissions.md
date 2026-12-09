@@ -1,7 +1,7 @@
 ---
 id: 008
 title: Encounter engine v1 — encounter definitions + scheduler + commission primitive (district pattern detection → grant), one authored commission
-status: open
+status: in-progress
 created: 2026-12-09
 depends-on: [004]
 user-gated: false
