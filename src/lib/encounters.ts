@@ -35,6 +35,29 @@ export interface CommissionInfo {
 	zones?: CommissionZoneProgress[];
 }
 
+/** Boss transform spec block on a boss encounter (from boss_transform_spec). */
+export interface BossInfo {
+	valid: boolean;
+	error?: string;
+	message?: string;
+	ink?: string;
+	mode?: 'overwrite' | 'clear';
+	stakes?: string;
+	affects?: { owners?: string[]; colors?: string[] };
+}
+
+/** Post-event result of a resolved boss encounter (encounters.result). */
+export interface BossResult {
+	outcome?: string;
+	ink?: string;
+	mode?: 'overwrite' | 'clear';
+	stakes?: string;
+	districts?: { id: string; name: string; affected: number }[];
+	total_affected?: number;
+	ink_lost?: number;
+	resolved_at?: string;
+}
+
 /** One row of the encounter feed (get_active_encounters). */
 export interface EncounterFeedItem {
 	id: string;
@@ -47,6 +70,7 @@ export interface EncounterFeedItem {
 	result: Record<string, unknown> | null;
 	districts: { id: string; name: string }[];
 	commission?: CommissionInfo | null;
+	boss?: BossInfo | null;
 }
 
 /** Shape of the get_active_encounters RPC jsonb result. */
@@ -144,6 +168,74 @@ export function splitReward(total: number, contributors: number): { share: numbe
 		throw new Error('splitReward: invalid inputs');
 	}
 	return { share: Math.floor(total / contributors), remainder: total % contributors };
+}
+
+// ---------------------------------------------------------------------------
+// Boss event display helpers (ticket 009)
+// ---------------------------------------------------------------------------
+
+/** Friendly name for the reserved god-mode inks. */
+export function godInkName(hex: string | undefined): string {
+	switch ((hex ?? '').toLowerCase()) {
+		case '000000':
+			return 'black';
+		case 'ffffff':
+			return 'white';
+		default:
+			return hex ?? 'god-mode';
+	}
+}
+
+/**
+ * Human countdown to a timestamp, mobile-sized: "in 3d 4h", "in 45m",
+ * "in 20s", or "now" once past. Pure display math — the server's starts_at
+ * is the authority; this only formats the distance.
+ */
+export function countdownLabel(iso: string, now: Date = new Date()): string {
+	const ms = new Date(iso).getTime() - now.getTime();
+	if (!Number.isFinite(ms) || ms <= 0) return 'now';
+	const s = Math.floor(ms / 1000);
+	if (s < 60) return `in ${s}s`;
+	const m = Math.floor(s / 60);
+	if (m < 60) return `in ${m}m`;
+	const h = Math.floor(m / 60);
+	if (h < 48) return `in ${h}h${m % 60 > 0 ? ` ${m % 60}m` : ''}`;
+	const d = Math.floor(h / 24);
+	return `in ${d}d${h % 24 > 0 ? ` ${h % 24}h` : ''}`;
+}
+
+/**
+ * One status line for a boss encounter, by state: countdown while scheduled,
+ * "the storm is here" while active, aftermath while resolved. Returns null
+ * when there is nothing boss-specific to say (invalid/missing spec).
+ */
+export function bossStatusLine(
+	enc: Pick<EncounterFeedItem, 'state' | 'starts_at' | 'boss' | 'result'>,
+	now: Date = new Date()
+): string | null {
+	if (!enc.boss?.valid) return null;
+	const ink = godInkName(enc.boss.ink);
+	if (enc.state === 'scheduled') {
+		return `The ${ink} storm arrives ${countdownLabel(enc.starts_at, now)}.`;
+	}
+	if (enc.state === 'active') {
+		return enc.boss.mode === 'clear'
+			? 'It is happening now — cells are being washed away.'
+			: `It is happening now — ${ink} ink is sweeping the district.`;
+	}
+	return bossResultLine(enc.result as BossResult | null | undefined);
+}
+
+/** Post-event summary line from the encounter result (null when absent). */
+export function bossResultLine(result: BossResult | null | undefined): string | null {
+	if (!result || result.outcome !== 'boss_transform_applied') return null;
+	const cells = result.total_affected ?? 0;
+	const inkLost = result.ink_lost ?? 0;
+	const what =
+		result.mode === 'clear'
+			? `${cells} cell(s) washed back to bare canvas`
+			: `${cells} cell(s) repainted in ${godInkName(result.ink)} ink`;
+	return `The storm passed — ${what}, ${inkLost} ink lost.`;
 }
 
 /** Short state label for the encounter badge. */

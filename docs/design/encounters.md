@@ -137,3 +137,53 @@ Rules (verified by `docs/tickets/verification/008.sql`):
   never hard-coded amounts in code.
 - **Adding a commission = pure data:** insert a row (type + target districts +
   schedule + params). No code change; the feed, detection, and payout are generic.
+
+
+## 5. Boss transform spec v1 (shipped in ticket 009)
+
+A `boss` encounter is scheduled by an admin through `schedule_boss_event`
+(in-SQL `is_admin` check + identity binding); its JSONB `params` follow a
+declarative transform format (implemented by `validate_boss_params` /
+`boss_transform_spec` / `resolve_boss_event` in migration
+`20261209120800_boss_events.sql`):
+
+```jsonc
+{
+  "kind": "transform",                 // the only boss spec kind in MVP
+  "ink": "000000",                     // RESERVED god ink: black or white only
+  "mode": "overwrite",                 // overwrite = repaint in god ink (ownership
+                                       // moves to the god-mode actor);
+                                       // clear = delete the pixel rows
+  "stakes": "the red of the target goes black",  // REQUIRED — stated stakes, never
+                                       // arbitrary unilateral edits
+  "affects": {                         // OPTIONAL filters; absent = every pixel
+    "owners": ["<profile-uuid>"],      // restricted to these players' pixels
+    "colors": ["ff2d2d"]               // restricted to these colors (AND-ed)
+  }
+}
+```
+
+Rules (verified by `docs/tickets/verification/009.sql`):
+
+- **The allow-rule is the window.** God-mode ink may remove/overwrite player ink
+  only while the encounter is `active` AND `starts_at <= now() < ends_at`, and
+  only within `target_district_ids`. Outside the window the resolver refuses
+  (`not_active` / `not_in_window`) and the sweep expires the row — player ink
+  is immutable otherwise (principle 11; 004's black/white placement ban stands).
+- **Timing:** the transform applies at activation (first sweep tick after
+  `starts_at`) — the storm hits when announced — and resolves once
+  (`resolved_at` guard under a row lock; re-runs are no-ops).
+- **Ownership:** overwritten pixels are re-owned by the god-mode actor (the
+  scheduling admin, `encounters.created_by_admin_id`); a boss never re-stamps
+  its own ink. `clear` mode needs no owner. If no admin profile exists at
+  resolution the encounter fails with a diagnostic and the world is untouched.
+- **Impact is auditable:** one `ledger` debit row per affected non-god pixel
+  (`fee_kind = 'boss_transform'`, amount = recorded `ink_cost`, pixel-ref
+  coords + `ref_encounter_id`); wallets are untouched (deployed value derives
+  from pixels). `admin_audit_log` carries schedule + apply + resolve rows.
+- **Telegraphed only:** scheduling requires a non-empty announcement, a future
+  window, existing target districts, and stated stakes — no silent admin edits.
+- **Adding a boss = pure data:** admins insert rows via `schedule_boss_event`;
+  the seeded "The Grey Tide" (clear mode, MVP Plaza) is an authored template.
+  The feed (`get_active_encounters`) carries a generic `boss` block; the UI
+  renders countdown/announcement/aftermath from it without branching on names.

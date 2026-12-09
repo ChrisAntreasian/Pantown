@@ -1,9 +1,13 @@
 // Unit tests for the pure encounter helpers (ticket 008).
 import { describe, it, expect } from 'vitest';
 import {
+	bossResultLine,
+	bossStatusLine,
 	colorName,
 	describeCheckResult,
 	encounterStateLabel,
+	godInkName,
+	countdownLabel,
 	requirementLine,
 	requirementLines,
 	splitReward,
@@ -120,5 +124,101 @@ describe('describeCheckResult', () => {
 		expect(
 			describeCheckResult({ success: true, already_resolved: true })
 		).toContain('once');
+	});
+});
+
+// ---------------------------------------------------------------------------
+// Boss event helpers (ticket 009)
+// ---------------------------------------------------------------------------
+
+describe('godInkName', () => {
+	it('names the reserved god inks', () => {
+		expect(godInkName('000000')).toBe('black');
+		expect(godInkName('FFFFFF')).toBe('white');
+	});
+	it('falls back gracefully', () => {
+		expect(godInkName(undefined)).toBe('god-mode');
+		expect(godInkName('123456')).toBe('123456');
+	});
+});
+
+describe('countdownLabel', () => {
+	const now = new Date('2026-12-09T12:00:00Z');
+	it('formats distances mobile-sized', () => {
+		expect(countdownLabel('2026-12-09T12:00:20Z', now)).toBe('in 20s');
+		expect(countdownLabel('2026-12-09T12:45:00Z', now)).toBe('in 45m');
+		expect(countdownLabel('2026-12-09T15:30:00Z', now)).toBe('in 3h 30m');
+		expect(countdownLabel('2026-12-12T12:00:00Z', now)).toBe('in 3d');
+		expect(countdownLabel('2026-12-13T14:00:00Z', now)).toBe('in 4d 2h');
+	});
+	it('clamps past timestamps to "now"', () => {
+		expect(countdownLabel('2026-12-09T11:00:00Z', now)).toBe('now');
+		expect(countdownLabel('not a date', now)).toBe('now');
+	});
+});
+
+describe('bossStatusLine', () => {
+	it('counts down while scheduled', () => {
+		const now = new Date('2026-12-09T12:00:00Z');
+		const line = bossStatusLine(
+			{
+				state: 'scheduled',
+				starts_at: '2026-12-16T12:00:00Z',
+				boss: { valid: true, ink: '000000', mode: 'clear' },
+				result: null
+			},
+			now
+		);
+		expect(line).toBe('The black storm arrives in 7d.');
+	});
+	it('says so while active, per mode', () => {
+		const base = { state: 'active' as const, starts_at: '', result: null };
+		expect(
+			bossStatusLine({ ...base, boss: { valid: true, ink: 'ffffff', mode: 'clear' } })
+		).toContain('happening now');
+		expect(
+			bossStatusLine({ ...base, boss: { valid: true, ink: '000000', mode: 'overwrite' } })
+		).toContain('black ink');
+	});
+	it('summarizes the aftermath once resolved', () => {
+		const line = bossStatusLine({
+			state: 'completed',
+			starts_at: '',
+			boss: { valid: true, ink: '000000', mode: 'clear' },
+			result: {
+				outcome: 'boss_transform_applied',
+				ink: '000000',
+				mode: 'clear',
+				total_affected: 12,
+				ink_lost: 34
+			}
+		});
+		expect(line).toBe('The storm passed — 12 cell(s) washed back to bare canvas, 34 ink lost.');
+	});
+	it('is null for invalid/missing boss specs', () => {
+		expect(
+			bossStatusLine({ state: 'active', starts_at: '', boss: null, result: null })
+		).toBeNull();
+		expect(
+			bossStatusLine({ state: 'active', starts_at: '', boss: { valid: false }, result: null })
+		).toBeNull();
+	});
+});
+
+describe('bossResultLine', () => {
+	it('summarizes overwritten transforms', () => {
+		expect(
+			bossResultLine({
+				outcome: 'boss_transform_applied',
+				ink: 'ffffff',
+				mode: 'overwrite',
+				total_affected: 3,
+				ink_lost: 8
+			})
+		).toBe('The storm passed — 3 cell(s) repainted in white ink, 8 ink lost.');
+	});
+	it('is null for other outcomes / missing results', () => {
+		expect(bossResultLine(null)).toBeNull();
+		expect(bossResultLine({ outcome: 'expired' })).toBeNull();
 	});
 });
