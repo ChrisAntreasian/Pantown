@@ -78,3 +78,36 @@
   cleanup FK error and 004's CHECK 8c failure are pre-existing (reproduced
   without 007). `npm run check` 0 errors; `npm test` 22 passed. Commits on
   `main`. Next: ticket 008 (encounter engine / commissions).
+- **2026-12-09 — ticket 008 (encounter engine / commissions): done** *(log entry
+  added retroactively during 009 — 008 committed without one)*.
+  `20261209120700_encounters_commissions.sql`: encounter lifecycle sweep
+  (`advance_encounters` + pg_cron `faucet-encounters-sweep`), commission
+  detection + integer payout (`resolve_commission`, `resolved_at` idempotency
+  guard), pattern-spec v1 docs (`docs/design/encounters.md` §4), authored
+  Founders' Fountain on MVP Plaza, UI feed + check route. Also fixed 006's
+  `track_base_ink_drawn` NULL-return regression (root cause of 004 CHECK 8c).
+  Verification 008 clean; `npm run check` 0 errors. Commits `e43a319`,
+  `c0d9703`, `8db2c64` on `main`.
+- **2026-12-09 — ticket 009 (boss events): done.**
+  `20261209120800_boss_events.sql`: the admin adversary.
+  `schedule_boss_event` (in-SQL is_admin check + identity binding; requires
+  announcement, future window, existing districts, stated stakes — the
+  anti-arbitrary-edit contract is structural) -> sweep activates on schedule ->
+  `resolve_boss_event` applies the transform ONLY inside the allow-rule window
+  (state + `starts_at <= now() < ends_at` under a row lock), scoped to target
+  districts, with optional owner/color filters; `overwrite` repaints in
+  reserved black/white and moves ownership to the god-mode actor (boss never
+  re-stamps its own ink), `clear` deletes rows. Impact: one `boss_transform`
+  ledger debit per affected non-god pixel (recorded `ink_cost`, pixel refs);
+  `admin_audit_log` gets schedule + apply + resolve rows; `resolved_at` makes
+  re-runs no-ops. Encounters gain `created_by_admin_id`. Authored template:
+  The Grey Tide (clear, MVP Plaza, 7 days out). Feed carries a generic `boss`
+  block; landing page gets a dramatic black banner (countdown -> live warning
+  -> aftermath summary; reduced-motion aware). `docs/design/encounters.md` §5
+  documents the spec. `docs/tickets/verification/009.sql` passes clean; 002-008
+  re-verified clean after reset; `npm run check` 0 errors; `npm test` 45
+  passed; live feed E2E confirmed via dev server. Commits `27dd88b`, `a719294`
+  on `main`. Gotcha: the agent toolchain mangles the byte sequence backslash-t
+  + "ink" into backslash-l + "ink" — patch such lines via a placeholder/chr-code
+  script, don't trust literal escapes through the edit tool. Next: ticket 010
+  (admin dashboard — natural home for a boss-scheduling UI).

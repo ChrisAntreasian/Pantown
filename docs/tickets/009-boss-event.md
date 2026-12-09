@@ -1,7 +1,7 @@
 ---
 id: 009
 title: Boss event — admin adversary using reserved black/white god-mode ink to transform a district (scheduled, announced, audit-logged)
-status: in-progress
+status: done
 created: 2026-12-09
 depends-on: [008]
 user-gated: false
@@ -57,3 +57,89 @@ audit-logged, and resolves cleanly.
 ## Out of scope
 - Player counter-play / mitigating the boss (design follow-up). PvP battles (post-MVP E3).
 - Recurring/rotating boss campaigns (tuning/follow-up).
+
+## Report — 2026-12-09
+
+**status: done** — boss events shipped end-to-end: admin scheduling RPC,
+window-bounded allow-rule transform resolver, ledger + audit trail, authored
+template, UI banner, verification clean.
+
+### What was built
+
+- **Migration `20261209120800_boss_events.sql`:**
+  - `encounters.created_by_admin_id` (additive column, 008 precedent).
+  - `validate_boss_params` — structural spec validation (kind=transform, ink
+    must be reserved black/white, mode overwrite|clear, required stakes,
+    optional affects owners/colors filters).
+  - `schedule_boss_event(admin_id, districts[], starts_at, ends_at, params,
+    announcement)` — identity binding + in-SQL `is_admin` check (003 pattern);
+    rejects blank announcements, past/invalid windows, unknown districts,
+    player-color "god" ink, stakes-less specs; writes the encounter +
+    `admin_audit_log` row ('schedule_boss_event') atomically.
+  - `resolve_boss_event` — the allow-rule lives here: refuses unless
+    `state='active'` AND `starts_at <= now() < ends_at`; transforms only
+    target-district pixels matching the affects filters; skips god-owned ink;
+    `overwrite` repaints in god ink and re-owns to the god-mode actor
+    (scheduling admin, fallback earliest admin; encounter fails cleanly with a
+    diagnostic if no admin exists); `clear` deletes rows. Impact: one
+    `boss_transform` ledger debit per affected non-god pixel (recorded
+    `ink_cost`, pixel-ref coords, encounter link) written pre-mutation in the
+    same transaction; audit rows 'boss_event_applied' + 'boss_event_resolved';
+    `resolved_at` claimed under FOR UPDATE = idempotent.
+  - `advance_encounters` extended: activates (generic), resolves commissions,
+    resolves bosses, expires ended rows. Transform applies at activation — the
+    storm hits when announced; a late/stalled event expires untouched.
+  - `get_active_encounters` carries a generic `boss` block (no name branching).
+  - Authored template: **The Grey Tide** — clear mode on MVP Plaza, announced
+    7 days ahead, stated stakes (acceptance: ≥1 authored template).
+  - Grants: scheduling admin-only via in-SQL check (authenticated EXECUTE);
+    resolver/spec/validator server-only; service_role keeps on-demand resolve.
+- **UI (mobile-first):** landing-page encounters panel renders boss rows as a
+  black banner — countdown while scheduled ("The black storm arrives in 7d."),
+  live warning + stakes while active, aftermath summary once resolved
+  (cells affected / ink lost). Pulse animation honors
+  `prefers-reduced-motion`. Visual transformation needs no canvas change: the
+  tile renderer draws god ink generically over the middle-grey base, and the
+  version-bump trigger makes polled tiles update.
+- **`src/lib/encounters.ts`:** `BossInfo`/`BossResult` types + `godInkName`,
+  `countdownLabel`, `bossStatusLine`, `bossResultLine` pure helpers; 12 new
+  unit tests.
+- **Docs:** `docs/design/encounters.md` §5 — boss transform spec v1 (the §3
+  contract requires a docs entry per new handler type).
+
+### Gates run
+
+- `docs/tickets/verification/009.sql` after `supabase db reset`: **ALL CHECKS
+  PASSED** (11 checks + cleanup) — non-admin denied (permission_denied), bad
+  specs rejected, outside-window future AND ended both refuse with pixels
+  untouched, ended row expired by sweep, in-window overwrite transforms target
+  only (3 cells black, god-owned, bystander untouched, admin-owned ink skipped,
+  ledger 3 rows / 8 ink, audit schedule+apply+resolve), re-run no-op, sweep
+  applies color-filtered clear boss, authored template valid, feed carries boss
+  block, grants split verified via set role.
+- Regression: **002–008 all pass clean** after the same reset (002's historical
+  cleanup-FK error no longer reproduces either).
+- `npm run check`: **0 errors** (2 pre-existing a11y warnings in the untouched
+  canvas page). `npm test`: **45 passed** (5 files).
+- Live E2E: dev server `/api/encounters` returns the scheduled Grey Tide with
+  its boss block.
+
+### Unexpected items / follow-ups
+
+- **Toolchain gotcha:** the agent tool-call serialization mangles a tab
+  escape immediately followed by "ink" (tab+ink becomes backslash-l+ink);
+  two source files had to be patched via a placeholder/chr-code script.
+  Worth knowing for future worker sessions.
+- Boss scheduling has **no UI** by design — ticket 010 (admin dashboard) is the
+  natural home; the RPC + feed + banner are ready for it.
+- The authored Grey Tide targets 'MVP Plaza' by name at migration time; if the
+  plaza is renamed the template silently doesn't insert (same pattern as 008's
+  Founders' Fountain).
+- Player counter-play/mitigation, purge events (E4), and recurring campaigns
+  remain out of scope per the ticket.
+
+### Commits
+
+- `27dd88b` mark in-progress
+- `a719294` implementation (migration, verification, lib + tests, UI, docs)
+- (this commit) report + progress log
