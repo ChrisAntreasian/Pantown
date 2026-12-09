@@ -1,7 +1,7 @@
 ---
 id: 002
 title: Core database schema — wallets, ledger, bank parameters, districts, pixels, claims, encounters, audit log
-status: in-progress
+status: done
 created: 2026-12-09
 depends-on: [001]
 user-gated: false
@@ -66,3 +66,57 @@ separate user-gated step — local only here.**
 
 ## Out of scope
 - RPC functions (003+). Admin dashboard (010). Hosted-project application (user-gated).
+
+## Report — 2026-12-09
+
+**status: done** — core schema, RLS, and seeds landed; migrations apply clean via
+`supabase db reset`; verification SQL runs clean (23 checks, 0 unexpected errors).
+
+### Gates run (observed numbers)
+- `npx --yes supabase start` + `npx --yes supabase db reset` — both migrations applied,
+  0 errors (ports 554xx stack; one iteration needed — see below).
+- `docs/tickets/verification/002.sql` via `docker exec -i supabase_db_inkcity psql -U postgres`
+  — **23 checks OK, 0 errors, ends `VERIFICATION 002: ALL CHECKS PASSED`**. Covers:
+  negative/zero wallet + ledger amounts rejected, bad currency/fee_kind/encounter type
+  rejected, ledger UPDATE/DELETE rejected (append-only trigger, blocks even superuser),
+  malformed hex rejected, **black/white documented** (DB accepts them by design for
+  boss/god-mode; player ban is RPC-layer, ticket 004), bank-parameter consistency, seeds
+  present (10 parameters, MVP Plaza size 64 base 808080), RLS catalog posture
+  (0 non-SELECT policies, SELECT-only grants, no client policies on admin_audit_log).
+  Script cleans up its fixtures.
+- Live role test (manual, beyond the SQL file): as `authenticated`, INSERT into
+  wallets/districts → `permission denied`; SELECT on districts works.
+- `npm run check` — 0 errors, 0 warnings.
+
+### Divergences / decisions worth knowing
+- **Ledger gained a `direction` column** (`debit`/`credit`, TEXT+CHECK) beyond the
+  ticket's column list. With `amount` constrained `> 0` ("constraints reject negative
+  amounts"), direction must be explicit — otherwise `admin_adjust` could never debit.
+  fee_kind stays the category; direction says which way. Documented in the migration.
+- **Wallets: one row per profile, `ink` + `tokens` columns** (not per-currency rows).
+  Rationale documented in the migration: two-currency settlements touch both in one
+  atomic step; only two currencies exist by design; hot read is one row.
+- **Black/white is deliberately NOT a DB CHECK** (ticket wording: enforced at RPC
+  layer). Boss events must place them; boundary documented in migration + verification.
+- **District seed is one row, not 4,096 grey pixel rows** — empty cells are absence of
+  a pixel row, rendered from `districts.base_color`. Documented in the seed file.
+- Append-only trigger raises `check_violation` (not the default `raise_exception`
+  errcode) so callers can distinguish it; verification disables triggers only to
+  delete its own fixture rows.
+- Small additions beyond the ticket's list: `updated_at` columns + triggers on mutable
+  tables; public-read policy on `profiles` (display name is public game identity);
+  owner-read policies on `claims`/`auctions` (needed for claim UI); `pixels` bounds
+  check (`x,y < district.size`) deferred to the placement RPC (004) — commented.
+- `bank_parameters` uses two value columns (`value_integer` / `value_numeric`) with a
+  consistency CHECK; money parameters must use the integer column. No floats anywhere.
+
+### Follow-ups worth tickets
+- Ticket 003 (RPCs) must: re-validate black/white for player placement, enforce
+  `x,y < size`, keep wallet/ledger writes inside the same transaction, and set
+  `ledger.direction` explicitly.
+- Ticket 010 will need a service-role/SECURITY DEFINER read path for
+  `admin_audit_log` (no client policies by design).
+
+### Commits
+- `dc1d117` ticket status → in-progress
+- `151b1fe` schema + seeds + verification SQL
