@@ -1,7 +1,7 @@
 ---
 id: 007
 title: Claims & auctions — pending-window district claims, competing claims trigger anti-snipe token auctions
-status: open
+status: in-progress
 created: 2026-12-09
 depends-on: [004]
 user-gated: false
