@@ -1,7 +1,7 @@
 ---
 id: 003
 title: Bank & wallet RPCs — signup grant, buy_ink, balance reads, admin parameter updates (all SECURITY DEFINER + audited)
-status: open
+status: in-progress
 created: 2026-12-09
 depends-on: [002]
 user-gated: false
