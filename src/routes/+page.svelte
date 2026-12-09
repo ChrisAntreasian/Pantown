@@ -314,6 +314,12 @@
 			</ul>
 		{/if}
 	</nav>
+
+	<footer class="admin-foot">
+		<!-- Admin dashboard (ticket 010): gated server-side; the link carries
+		     the selected dev actor so admins land authenticated-by-picker. -->
+		<a href={selectedProfile ? `/admin?actor=${selectedProfile}` : '/admin'}>admin</a>
+	</footer>
 </main>
 
 <style>
@@ -664,6 +670,19 @@
 	.muted {
 		opacity: 0.65;
 		font-size: 0.875rem;
+	}
+
+	.admin-foot {
+		margin-top: 1.5rem;
+		width: 100%;
+		max-width: 24rem;
+		text-align: right;
+	}
+
+	.admin-foot a {
+		color: rgba(255, 255, 255, 0.5);
+		font-size: 0.75rem;
+		text-decoration: none;
 	}
 
 	@media (min-width: 48rem) {
