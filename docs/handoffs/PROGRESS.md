@@ -181,3 +181,21 @@
   (`ssr_fetch_relative_url`); full mapping table in the ticket report. Smoke profile
   "Smoke015" (admin) left in the local DB. Commit on `main`. Next: playtest 1 via
   `docs/design/playtest-runbook.md`.
+- **2026-12-09 — fix chain complete (014 → 013 → 015), manager-verified.** Chain ran
+  serially to completion (`CHAIN COMPLETE` 19:48Z; commits `517f375`, `702e03a`,
+  `2736f27`). Manager verification pass: `npm test` 95/95, `npm run check` 0 errors /
+  0 warnings, `verification/013.sql` re-run → ALL CHECKS PASSED (independent of the
+  workers' claims). Auth is live: magic-link sign-in (Mailpit locally), session-derived
+  identity, every mutation RPC now called with the user's token so `auth.uid()` binding
+  is the authority (B1 closed), admin gate checks the session's `is_admin` (M1 closed),
+  claimed-identity inputs deleted, dev-actor picker removed, runbook updated (gotcha:
+  magic links must be requested from `http://127.0.0.1:5173`, not `localhost` — GoTrue
+  allowlist quirk; email rate limit raised to 50/h for local playtesting only).
+  Extraction: canvas 929→322, admin 977→121, landing 770→160 lines; 13 route-private
+  components; gotcha documented — extracted components must fetch in `onMount` (SSR
+  rejects relative-URL eager fetch). Housekeeping: smoke-fixture profiles (Smoke015,
+  E2E Player) demoted to non-admin; dev server healthy on 5173 (signin probe 200).
+  **State: MVP + full fix package complete. Ready for playtest 1** — recommend a fresh
+  `supabase db reset` + seed re-run before inviting players so the canvas starts clean.
+  Remaining open items (unchanged): GitHub remote for off-machine backup; 011 go/no-go
+  and Phase 2 re-rank after playtest.
