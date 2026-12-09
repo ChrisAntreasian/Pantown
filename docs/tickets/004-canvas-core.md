@@ -1,7 +1,7 @@
 ---
 id: 004
 title: Canvas core — place/reclaim pixel RPCs (taxed, occupancy-atomic), tile rendering, district viewer UI (pixel-by-pixel, mobile-first)
-status: open
+status: in-progress
 created: 2026-12-09
 depends-on: [003]
 user-gated: false
