@@ -111,3 +111,28 @@
   + "ink" into backslash-l + "ink" — patch such lines via a placeholder/chr-code
   script, don't trust literal escapes through the edit tool. Next: ticket 010
   (admin dashboard — natural home for a boss-scheduling UI).
+- **2026-12-09 — ticket 010 (admin dashboard): done.**
+  `/admin?actor=<uuid>` (server-side gate in `+page.server.ts`, 403 before
+  render) with four tabs: Parameters (rendered GENERICALLY from
+  `bank_parameters` — new row = new field, no code change; integer-only
+  editing via `admin_set_parameter`), Ledger (filter by player/fee_kind/date,
+  read-only), Audit timeline (`admin_audit_log` via the 002-documented
+  service-role path), Encounter scheduler. New migration
+  `20261209120900_admin_encounter_scheduler.sql`: `admin_schedule_commission`
+  (009 contract — identity binding, in-SQL is_admin check, encounter INSERT +
+  audit row in one transaction; MVP single-district + integer-reward rules
+  enforced at the door) + engine-internal `validate_commission_params`.
+  Five `/api/admin` routes all gated server-side (`src/lib/server/admin.ts`);
+  mutations ride the audited RPCs (`admin_set_parameter`,
+  `admin_schedule_commission`, `schedule_boss_event` — boss form includes a
+  live announcement preview). Pure helpers + 12 tests in `src/lib/admin.ts`.
+  Divergence recorded: commissions had no scheduling RPC (008 shipped them as
+  migration INSERTs), so one new audited admin RPC was added — no direct
+  writes. Admin promotion is still a service-role UPDATE (bootstrap; future
+  ticket if self-serve wanted). `verification/010.sql` passes (5 checks;
+  009 re-verified); `npm run check` 0 errors; `npm test` 57 passed; live E2E
+  confirmed (admin 200s, non-admin 403s everywhere, param change + commission
+  + boss scheduling all landed with audit rows; fixtures cleaned). Gotcha:
+  `jsonb_object_length` does not exist on this PG 17 stack — use
+  `jsonb_object_keys`. Commits `0835670`, `43e7bb3` + report on `main`.
+  Next: ticket 011 (live editing / realtime — the first post-MVP ticket).
