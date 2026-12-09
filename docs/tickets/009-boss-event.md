@@ -1,7 +1,7 @@
 ---
 id: 009
 title: Boss event — admin adversary using reserved black/white god-mode ink to transform a district (scheduled, announced, audit-logged)
-status: open
+status: in-progress
 created: 2026-12-09
 depends-on: [008]
 user-gated: false
