@@ -154,3 +154,19 @@
   Helper grants untouched. Verification `012.sql` clean; `npm test` 57/57; `npm run check`
   0 errors. Commit `8fafa02` on `main`. Note recorded: the 003 onboarding trigger fires on
   `public.profiles` inserts, not `auth.users` — fixture scripts must insert profiles.
+- **2026-12-09 — code review + fix chain dispatched.** Full review of the MVP at
+  `docs/reviews/2026-12-09-main-mvp.md` (commits `aa7492b`, fix proposals `2137837`):
+  verdict ready-to-merge for the local trusted-circles playtest; the public-deployment
+  blocker is claimed identity (B1/M1 — routes trust a client-supplied UUID; admin gate
+  checks `is_admin` of the claimed actor; service-key RPC calls leave `auth.uid()`
+  binding dormant). Chris approved the fix package ("Ok fix the issues please", which
+  included the flagged `@supabase/ssr` dependency). Tickets written: **014** small-fixes
+  batch (a11y button, shared error mapper, revoke anon EXECUTE on the 5 measured
+  functions, dead exports, sbFetch sanitization, 51-comment-artifact cleanup, stale
+  ticket-006 refs), **013** session auth (magic-link, session-derived identity, user-token
+  RPC calls so RPC-level binding becomes the authority, route tests, runbook update),
+  **015** component extraction (canvas/admin/landing split; after auth settles page
+  shapes). Sequential chain dispatched 014 → 013 → 015 (each gated on the previous
+  reaching `status: done` with a clean tree; halts on failure); logs in
+  `scratch/worker-logs/chain.log`. Next: verify chain results and reports, then
+  playtest 1 via `docs/design/playtest-runbook.md`.
