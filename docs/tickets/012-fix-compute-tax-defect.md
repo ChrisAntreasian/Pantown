@@ -1,7 +1,7 @@
 ---
 id: 012
 title: Fix compute_tax permission defect — INVOKER function granted to authenticated calls a revoked helper
-status: open
+status: done
 created: 2026-12-09
 depends-on: []
 user-gated: false
@@ -66,3 +66,47 @@ the revoked-helper surface, plus verification SQL and a report.
 - Broader grants-model audit (this is the only measured instance; a full audit can be a later
   ticket if desired).
 - Any player-facing behavior change (there is none — this removes a latent failure).
+
+## Report — 2026-12-09
+
+**status: done** — `compute_tax` is now SECURITY DEFINER with identical semantics; the
+authenticated direct-call defect is fixed without touching the revoked-helper surface.
+
+### What was done
+- **Repro first**: `set role authenticated; select public.compute_tax(100, 'place');` failed
+  with `permission denied for function get_bank_parameter_integer` on the running stack —
+  matches the ticket's measured context exactly.
+- **New migration** `supabase/migrations/20261209130000_fix_compute_tax_security.sql`:
+  `drop function` + `create or replace function public.compute_tax(integer, text)` as
+  `stable security definer set search_path = public, pg_temp` with the body copied verbatim
+  from `20261209120200` (floor division, same raises). Drop-first is required because
+  `create or replace` cannot change the security clause; grants are re-asserted afterward
+  (drop removes them): `compute_tax` stays authenticated-only, `anon`/`public` denied.
+  `get_bank_parameter_integer` grants untouched (still revoked from public/anon/authenticated/service_role).
+- **Verification** `docs/tickets/verification/012.sql`: checks grants + `prosecdef` +
+  pinned search_path from `pg_proc`; as `authenticated` (role switch), `compute_tax(100,
+  'place'/'reclaim')` returns the seeded 5%, negative amount and unknown kind still raise
+  with the original messages; `anon` denied at execution time; floor-division semantics
+  re-asserted (105 @ 5% → 5); place/reclaim tax re-asserted through the 004 RPCs with the
+  004-style observability setup (ink cost 10, percents 50 → tax 5/op, ledger rows + wallet
+  math asserted), tunables restored at the end.
+
+### Gates run
+- `npx supabase db reset` → all 11 migrations applied cleanly, including the new one.
+- `docs/tickets/verification/012.sql` → `VERIFICATION 012: ALL CHECKS PASSED` (clean run
+  after reset; every check printed OK).
+- Acceptance repro: `set role authenticated; select public.compute_tax(100, 'place');` →
+  `5`, no permission error.
+- `npm run check` → 0 errors (2 pre-existing warnings in 1 file, unrelated).
+- `npm test` → 6 files, 57/57 passed.
+
+### Unexpected items / notes
+- The verification fixture initially hit `wallet_not_found`: the 003 onboarding trigger is on
+  `public.profiles`, not `auth.users` — 004's script inserts both; 012.sql does too. Worth
+  knowing for future fixture scripts (the 004/005 header comments say "auto-onboarded by the
+  003 trigger" without spelling out that the profiles insert is what fires it).
+- No divergence from the ticket's measured context; the audit claim (only invoker-permitted
+  function calling a revoked helper) was not re-audited, per scope.
+
+### Commits
+- (this commit, on `main` — no remote exists; no PR per dispatch brief)
