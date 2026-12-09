@@ -1,9 +1,7 @@
 <script lang="ts">
-	// District viewer (ticket 004): renders the district tile, tap/click a
-	// cell to paint or reclaim — pixel-by-pixel only, no brushes. All writes
-	// go through /api routes -> place_pixel / reclaim_pixel RPCs; the client
-	// never writes to tables. Tile updates arrive by polling the tile endpoint
-	// with If-None-Match (no websockets in MVP — architecture §E2 / 011).
+	// District viewer: renders the district tile, tap/click a cell to paint or
+	// reclaim — pixel-by-pixel only. All writes go through /api routes ->
+	// place_pixel / reclaim_pixel RPCs; tile updates arrive by polling.
 	import { onMount } from 'svelte';
 	import { page } from '$app/state';
 	import {
@@ -51,14 +49,14 @@
 		return map;
 	});
 
-	// dev actor (replaced by real auth in ticket 006)
+	// dev actor (replaced by session auth)
 	let profiles = $state<ProfileInfo[]>([]);
 	let actorId = $state<string | null>(null);
 	let actorName = $derived(
 		profiles.find((p) => p.id === actorId)?.display_name ?? 'select a player'
 	);
 
-	// home base & onboarding (ticket 006)
+	// home base & onboarding
 	let onboarding = $state<OnboardingState | null>(null);
 	let welcomeDismissed = $state(false);
 	let welcome = $derived(page.url.searchParams.get('welcome') === '1' && !welcomeDismissed);
@@ -78,7 +76,7 @@
 	let pollTimer: ReturnType<typeof setInterval> | null = null;
 	let bannerTimer: ReturnType<typeof setTimeout> | null = null;
 
-	// claims & auctions (ticket 007)
+	// claims & auctions
 	let claims = $state<ClaimsState | null>(null);
 	let nowMs = $state(Date.now()); // ticked by poll() so countdowns re-render
 	let bidAmount = $state('');
@@ -374,8 +372,7 @@
 				pending = null;
 				await refresh();
 				if (isHomeDistrict) {
-					// reclaiming from the base is "ink drawn from base" — refresh
-					// the forfeit state and objective progress (ticket 006 task 4).
+					// reclaiming from the base is "ink drawn from base" — recheck objectives.
 					void checkObjectives();
 				}
 			} else {
@@ -558,15 +555,14 @@
 		{/if}
 
 		<div class="tilewrap">
-			<!-- svelte-ignore a11y_no_static_element_interactions -->
-			<!-- The tile is a picture; cells are activated by click/tap on it. -->
-			<img
-				src={tileSrc}
-				alt="{canvasState.district.name} canvas tile"
-				width={canvasState.district.size}
-				height={canvasState.district.size}
-				onclick={onTileClick}
-			/>
+			<button type="button" class="tilebutton" onclick={onTileClick}>
+				<img
+					src={tileSrc}
+					alt="{canvasState.district.name} canvas tile"
+					width={canvasState.district.size}
+					height={canvasState.district.size}
+				/>
+			</button>
 		</div>
 
 		{#if pending}
@@ -864,6 +860,21 @@
 		max-width: 32rem;
 	}
 
+	.tilewrap .tilebutton {
+		display: block;
+		width: 100%;
+		padding: 0;
+		border: none;
+		background: none;
+		touch-action: manipulation;
+		cursor: crosshair;
+	}
+
+	.tilewrap .tilebutton:focus-visible {
+		outline: 3px solid #7f9cf5;
+		outline-offset: 2px;
+	}
+
 	.tilewrap img {
 		display: block;
 		width: 100%;
@@ -871,9 +882,7 @@
 		aspect-ratio: 1;
 		border: 2px solid #555;
 		border-radius: 0.25rem;
-		touch-action: manipulation;
 		user-select: none;
-		cursor: crosshair;
 	}
 
 	.actionbar {

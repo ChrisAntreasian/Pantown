@@ -1,11 +1,7 @@
 // GET /api/districts/[id]/state — everything the viewer needs in one shot:
-// district, tunable params (public by design), pixel rows, and (optional)
-// the wallet of ?user=<profile id>.
-//
-// Wallet read goes through get_wallet with the service key: it is SECURITY
-// INVOKER + RLS-scoped for real users, and the service role intentionally
-// bypasses RLS. Until auth lands (ticket 006) the viewer picks a dev actor
-// explicitly; this endpoint is the only place that convenience exists.
+// district, tunable params (public by design), pixel rows, and (optional) the
+// wallet of ?user=<profile id> via get_wallet (service key bypasses RLS by
+// design; the viewer explicitly picks the dev actor until session auth lands).
 
 import { json } from '@sveltejs/kit';
 import type { RequestHandler } from './$types';

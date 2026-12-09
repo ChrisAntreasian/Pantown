@@ -1,9 +1,6 @@
-// POST /api/signup  { display_name } -> sign_up RPC (ticket 006).
-//
-// Server-side signup surface until real email auth lands: creates the
-// profile (the 003 trigger funds the starter grant) plus a generated
-// home-base district, all atomically inside the SECURITY DEFINER RPC.
-// No business logic here — thin shell over the RPC, per repo discipline.
+// POST /api/signup  { display_name } -> sign_up RPC. Creates the profile (the
+// trigger funds the starter grant) plus a generated home-base district, all
+// atomically inside the SECURITY DEFINER RPC — thin shell, no business logic.
 
 import { json } from '@sveltejs/kit';
 import type { RequestHandler } from './$types';

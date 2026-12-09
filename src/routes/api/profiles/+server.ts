@@ -1,6 +1,6 @@
 // GET /api/profiles — public player list for the viewer's dev actor picker
-// (profiles are public game identity by 002's RLS policy). Real auth replaces
-// this picker in ticket 006.
+// (profiles are public game identity by 002's RLS policy). Session auth in
+// ticket 013 replaces this picker with signed-in identity.
 
 import { json } from '@sveltejs/kit';
 import type { RequestHandler } from './$types';

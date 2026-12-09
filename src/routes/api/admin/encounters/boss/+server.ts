@@ -1,15 +1,12 @@
-// POST /api/admin/encounters/boss — ticket 010 task 4: trigger the 009 boss
-// adversary RPC from the dashboard. The client sends the boss FORM (ink,
-// mode, stakes, announcement, window, targets); this route serializes the
-// transform spec and calls schedule_boss_event — the in-SQL is_admin check,
-// structural validation (future window, stated stakes, existing districts)
-// and the audit row all stay server-side. Server-side admin gate first
-// (task 5); the RPC re-checks (defence in depth).
+// POST /api/admin/encounters/boss — serialize the boss form into a transform
+// spec and call schedule_boss_event; the in-SQL is_admin check, structural
+// validation and audit row stay server-side. Admin gate first, RPC re-checks.
 
 import { json } from '@sveltejs/kit';
 import type { RequestHandler } from './$types';
 import { sbRpc } from '#lib/server/supabase';
-import { adminDenied, isAdmin, rpcErrorStatus, UUID_RE } from '#lib/server/admin';
+import { adminDenied, isAdmin, UUID_RE } from '#lib/server/admin';
+import { rpcErrorStatus } from '#lib/server/errors';
 import type { AdminRpcResult } from '#lib/admin';
 
 const ISO_RE = /^\d{4}-\d{2}-\d{2}([T ]\d{2}:\d{2}(:\d{2})?(\.\d+)?(Z|[+-]\d{2}:?\d{2})?)?$/;

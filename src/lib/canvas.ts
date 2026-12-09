@@ -1,9 +1,5 @@
-// Pure canvas-viewer helpers (ticket 004) — no Svelte, no network, unit-tested.
-//
-// The server RPCs remain the only authority; everything here is display math
-// (tax preview mirroring compute_tax's integer floor, click→cell mapping,
-// friendly error text). If this ever disagrees with the server, the server
-// wins — the preview is advisory.
+// Pure canvas-viewer helpers — no Svelte, no network. Display math only;
+// the server RPCs are the authority — if a preview ever disagrees, the server wins.
 
 /** Playable palette — deliberately excludes black/white (concept principle 11). */
 export const PALETTE: readonly string[] = [
@@ -138,11 +134,8 @@ export interface ProfileInfo {
 	display_name: string;
 }
 
-/**
- * Advisory rent estimate — mirrors public.get_income_summary / accrue_rent
- * integer math: floor(value * yield * 1440 / (interval * 100)) tokens/day.
- * The server remains the authority; this is display math only (ticket 005).
- */
+/** Advisory rent estimate — mirrors the server's integer math:
+ * floor(value * yield * 1440 / (interval * 100)) tokens/day. Display math only. */
 export function rentEstimatePerDay(
 	deployedValue: number,
 	yieldPercent: number,
@@ -169,7 +162,7 @@ export interface RentEntry {
 	created_at: string;
 }
 
-/** Shape of the get_income_summary RPC jsonb result (ticket 005). */
+/** Shape of the get_income_summary RPC jsonb result. */
 export interface IncomeSummary {
 	success: boolean;
 	error?: string;

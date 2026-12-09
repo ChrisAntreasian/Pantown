@@ -1,14 +1,6 @@
-// Server-only Supabase (PostgREST) access for API routes.
-//
-// WHY NOT @supabase/supabase-js: no new dependencies are authorized in this
-// ticket; the Data API is plain REST, so fetch + apikey headers is enough.
-//
-// All writes go through the SECURITY DEFINER RPCs (place_pixel / reclaim_pixel)
-// with the service_role key — the client never writes to tables directly
-// (AGENTS.md discipline). Identity: until auth lands (ticket 006) the viewer
-// passes an explicitly chosen dev actor id; the RPCs' auth.uid() binding stays
-// dormant for service-key calls (auth.uid() NULL) by design. DO NOT expose
-// the service key to the browser.
+// Server-only Supabase (PostgREST) access for API routes: plain fetch +
+// apikey headers instead of @supabase/supabase-js (no new deps authorized).
+// Service key stays server-side; all writes go through SECURITY DEFINER RPCs.
 
 import { SUPABASE_SERVICE_ROLE_KEY, SUPABASE_URL } from '$app/env/private';
 
@@ -35,7 +27,8 @@ export async function sbFetch(path: string, init: RequestInit = {}): Promise<Res
 	const res = await fetch(`${supabaseUrl()}/rest/v1/${path}`, { ...init, headers });
 	if (!res.ok) {
 		const body = await res.text();
-		throw new Error(`Supabase ${path} failed (${res.status}): ${body}`);
+		console.error(`[sbFetch] Supabase ${path} failed (${res.status}): ${body}`);
+		throw new Error(`Supabase request failed (${res.status})`);
 	}
 	return res;
 }

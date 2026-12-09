@@ -1,7 +1,6 @@
-// GET /api/admin/audit — ticket 010 task 3: admin_audit_log timeline.
-// 002 deliberately shipped NO client read policy on admin_audit_log; the
-// dashboard reads it via the service role behind a server-side admin gate
-// (task 5). Who did what, when — newest first.
+// GET /api/admin/audit — admin_audit_log timeline, newest first. No client
+// read policy exists on the audit log; the dashboard reads it via the service
+// role behind the server-side admin gate.
 
 import { json } from '@sveltejs/kit';
 import type { RequestHandler } from './$types';

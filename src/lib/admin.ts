@@ -1,13 +1,6 @@
-// Admin dashboard helpers (ticket 010) — pure functions + API shapes only.
-// No Svelte, no network: the /api/admin routes and the Postgres RPCs are the
-// authority (in-SQL is_admin checks + admin_audit_log rows). Everything here
-// is display math and form serialization, unit-tested like the 008 helpers.
-//
-// Parameters render GENERICAALLY from bank_parameters (principle 13 / ticket
-// constraint): nothing in this file knows parameter keys — a new row in the
-// registry is a new editable field with no code change. Only the value TYPE
-// drives behavior (integer params are editable via admin_set_parameter,
-// which is integer-only by design; numeric params render read-only).
+// Admin dashboard helpers — pure functions + API shapes only; the audited
+// RPCs are the authority. Parameter keys are never hard-coded: the bank_parameters
+// registry drives rendering, and only the value TYPE drives behavior.
 
 // ---------------------------------------------------------------------------
 // API shapes (server routes + UI)
@@ -188,11 +181,7 @@ export function bossSpecFromForm(form: BossForm): Record<string, unknown> {
 	};
 }
 
-/**
- * Announcement preview — what players will see telegraphed BEFORE the admin
- * commits (ticket 010 task 4). Mirrors the landing-page boss banner: the
- * announcement line, the stakes line, and the window.
- */
+/** Announcement preview — what players see telegraphed before the admin commits. */
 export function bossPreviewLines(form: BossForm, windowLabel: string): string[] {
 	const lines: string[] = [];
 	const announcement = form.announcement.trim();

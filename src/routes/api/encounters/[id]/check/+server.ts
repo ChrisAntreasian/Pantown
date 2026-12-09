@@ -1,7 +1,6 @@
 // POST /api/encounters/[id]/check — trigger commission detection for one
-// encounter (ticket 008 task 5). The RPC re-derives the pattern from pixels
-// server-side and pays via the ledger when it matches; the client contributes
-// nothing but the encounter id. Idempotent (resolved_at guard).
+// encounter. The RPC re-derives the pattern from pixels server-side and pays
+// via the ledger when it matches; idempotent (resolved_at guard).
 
 import { json } from '@sveltejs/kit';
 import type { RequestHandler } from './$types';

@@ -12,9 +12,6 @@
 		type EncounterFeedItem
 	} from '#lib/encounters';
 
-	// Landing page: district list (canvas viewer entry) + the "ink at work"
-	// income dashboard (ticket 005 task 4) + signup (ticket 006 — new players
-	// land in a generated home base with starter ink and objectives).
 	// District rows carry claim_state so the list shows claim/auction badges.
 	let districts = $state<{
 		id: string;
@@ -25,7 +22,7 @@
 	}[]>([]);
 	let loaded = $state(false);
 
-	// Signup (ticket 006): display name -> sign_up RPC via /api/signup.
+	// Signup: display name -> sign_up RPC via /api/signup.
 	let signupName = $state('');
 	let signupBusy = $state(false);
 	let signupError = $state<string | null>(null);
@@ -43,8 +40,6 @@
 			});
 			const result = (await res.json()) as SignUpResult;
 			if (result.success && result.home_district_id) {
-				// Land the new player in their home base, welcomed + pointed
-				// at the first objective (ticket 006 task 2).
 				await goto(`/canvas/${result.home_district_id}?welcome=1`);
 				return;
 			}
@@ -56,8 +51,7 @@
 		}
 	}
 
-	// Income dashboard — dev-actor picker until auth lands (ticket 006),
-	// same pattern as the canvas viewer.
+	// Income dashboard — dev-actor picker until session auth lands.
 	let profiles = $state<ProfileInfo[]>([]);
 	let selectedProfile = $state('');
 	let income = $state<IncomeSummary | null>(null);
@@ -83,9 +77,8 @@
 		loadEncounters();
 	});
 
-	// Encounters (ticket 008): feed from /api/encounters (scheduled/active +
-	// recently settled). The "check" button triggers server-side commission
-	// detection; the sweep settles the rest. Nothing is decided client-side.
+	// Encounters feed from /api/encounters; "check" triggers server-side
+	// commission detection. Nothing is decided client-side.
 	let encounters = $state<EncounterFeedItem[]>([]);
 	let checkingId = $state<string | null>(null);
 	let checkFeedback = $state<Record<string, string | null>>({});
@@ -213,9 +206,7 @@
 						{:else if enc.commission && !enc.commission.valid}
 							<p class="enc-feedback" role="alert">{enc.commission.message ?? 'Pattern spec invalid.'}</p>
 						{:else if enc.boss}
-							<!-- Boss event (ticket 009): telegraphed adversary banner —
-							     countdown while scheduled, live warning while active,
-							     aftermath summary once resolved. Server is the authority. -->
+							<!-- Telegraphed adversary banner: countdown, live warning, aftermath. -->
 							<div class="boss-banner" class:boss-live={enc.state === 'active'}>
 								{#if enc.boss.valid}
 									<p class="boss-status">{bossStatusLine(enc)}</p>
@@ -316,8 +307,7 @@
 	</nav>
 
 	<footer class="admin-foot">
-		<!-- Admin dashboard (ticket 010): gated server-side; the link carries
-		     the selected dev actor so admins land authenticated-by-picker. -->
+		<!-- Gated server-side; the link carries the selected dev actor. -->
 		<a href={selectedProfile ? `/admin?actor=${selectedProfile}` : '/admin'}>admin</a>
 	</footer>
 </main>
@@ -540,7 +530,7 @@
 		opacity: 0.75;
 	}
 
-	/* Encounters (ticket 008) */
+	/* Encounters */
 	.enc-list {
 		list-style: none;
 		padding: 0;
@@ -623,8 +613,7 @@
 		color: #ffd23f;
 	}
 
-	/* Boss events (ticket 009) — dramatic adversary banner. Base styles are
-	   the phone layout; the middle-grey page makes black/white accents read. */
+	/* Boss events — adversary banner. Base styles are the phone layout. */
 	.boss-banner {
 		margin-top: 0.5rem;
 		padding: 0.5rem 0.75rem;

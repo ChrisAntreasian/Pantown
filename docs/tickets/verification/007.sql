@@ -558,8 +558,11 @@ begin
   if has_function_privilege('anon', 'public.expire_pending_claims(uuid)', 'EXECUTE') then
     fails := fails || 'anon can execute expire_pending_claims';
   end if;
-  if not has_function_privilege('anon', 'public.get_claims_state(uuid)', 'EXECUTE') then
-    fails := fails || 'anon cannot execute get_claims_state';
+  if has_function_privilege('anon', 'public.get_claims_state(uuid)', 'EXECUTE') then
+    fails := fails || 'anon can execute get_claims_state (revoked by ticket 014)';
+  end if;
+  if not has_function_privilege('authenticated', 'public.get_claims_state(uuid)', 'EXECUTE') then
+    fails := fails || 'authenticated cannot execute get_claims_state';
   end if;
   if not has_function_privilege('authenticated', 'public.claim_district(uuid, uuid)', 'EXECUTE') then
     fails := fails || 'authenticated cannot execute claim_district';

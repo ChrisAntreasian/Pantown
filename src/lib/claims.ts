@@ -1,9 +1,5 @@
-// Pure claims/auction helpers (ticket 007) — no Svelte, no network, unit-tested.
-//
-// The RPCs (claim_district / place_bid / resolve_auction / get_claims_state)
-// remain the only authority; everything here is display math (countdown text,
-// minimum next bid, friendly error text). If this ever disagrees with the
-// server, the server wins — the preview is advisory.
+// Pure claims/auction helpers — no Svelte, no network. Display math only
+// (countdown text, minimum next bid, error text); the RPCs are the authority.
 
 // ---------------------------------------------------------------------------
 // Shared API shapes (server routes + viewer page)

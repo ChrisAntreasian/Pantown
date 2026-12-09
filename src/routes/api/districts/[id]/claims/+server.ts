@@ -1,9 +1,6 @@
-// GET/POST /api/districts/[id]/claims — ticket 007.
-//
-// GET  -> get_claims_state RPC: owner, pending claim, latest auction block.
-// POST -> claim_district RPC with the dev actor's user_id in the body. Until
-// auth lands the RPC's auth.uid() binding is dormant for service-key calls;
-// identity arrives via p_user_id exactly like the 004 pixel routes.
+// GET/POST /api/districts/[id]/claims. GET -> get_claims_state RPC: owner,
+// pending claim, latest auction block. POST -> claim_district RPC with the
+// claimed dev actor's user_id in the body. Thin shell over the RPCs.
 
 import { json } from '@sveltejs/kit';
 import type { RequestHandler } from './$types';

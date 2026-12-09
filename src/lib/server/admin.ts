@@ -1,12 +1,6 @@
-// Server-only admin gate for the /api/admin routes and the /admin page load
-// (ticket 010 task 5 — access control must be server-side, not UI hiding).
-//
-// Identity model: until real auth lands, the viewer passes an explicitly
-// chosen dev actor id (same pattern as the 004/007 mutation routes). This
-// helper checks profiles.is_admin server-side BEFORE any admin data leaves
-// or any mutation runs; the audited RPCs then re-check is_admin in-SQL
-// (defence in depth — 003/009 contract). The service key never reaches the
-// browser.
+// Server-only admin gate for the /api/admin routes and the /admin page load.
+// profiles.is_admin is checked server-side BEFORE any admin data leaves, and
+// the audited RPCs re-check in-SQL (defence in depth). Service key: server only.
 
 import { sbFetch } from './supabase';
 
@@ -28,22 +22,4 @@ export function adminDenied(body: { error?: string; message?: string } = {}) {
 		message: 'caller is not an admin',
 		...body
 	};
-}
-
-/** Map an RPC error code to an HTTP status (RPCs stay the authority). */
-export function rpcErrorStatus(error: string | undefined): number {
-	switch (error) {
-		case 'permission_denied':
-		case 'forbidden':
-			return 403;
-		case 'invalid_params':
-		case 'invalid_window':
-		case 'missing_announcement':
-		case 'no_targets':
-			return 422;
-		case 'unknown_district':
-			return 404;
-		default:
-			return 400;
-	}
 }

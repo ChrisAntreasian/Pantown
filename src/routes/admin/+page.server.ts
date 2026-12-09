@@ -1,8 +1,6 @@
-// Server-side admin gate for the dashboard page (ticket 010 task 5).
-// Identity model: dev actor via ?actor=<uuid> (same until-real-auth pattern
-// as the rest of the app). The load runs on the server, checks profiles.is_admin
-// via the service role, and 403s before any admin surface renders — UI hiding
-// is never the gate. The API routes gate independently (defence in depth).
+// Server-side admin gate for the dashboard page: profiles.is_admin is checked
+// via the service role BEFORE any admin surface renders — UI hiding is never
+// the gate. The API routes gate independently (defence in depth).
 
 import { error } from '@sveltejs/kit';
 import type { PageServerLoad } from './$types';

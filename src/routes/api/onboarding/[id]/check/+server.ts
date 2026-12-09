@@ -1,7 +1,6 @@
 // POST /api/onboarding/[id]/check — recompute base-scoped objective progress
-// and pay any that complete (ticket 006 task 3). Called after paint actions
-// in the player's home base; the RPC re-derives everything from pixels
-// server-side, so the client contributes nothing but its own id.
+// and pay any that complete. Called after paint actions in the player's home
+// base; the RPC re-derives everything from pixels server-side.
 
 import { json } from '@sveltejs/kit';
 import type { RequestHandler } from './$types';

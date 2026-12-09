@@ -1,7 +1,5 @@
-// Home-base & onboarding helpers (ticket 006) — no Svelte, no network, unit-tested.
-//
-// The server RPCs (sign_up / check_objectives / get_onboarding) remain the
-// only authority; everything here is display math and shared API shapes.
+// Home-base & onboarding helpers — no Svelte, no network. Display math and
+// shared API shapes; the server RPCs are the authority.
 
 /** One authored objective with the player's progress, as returned by get_onboarding. */
 export interface ObjectiveProgress {
@@ -18,7 +16,7 @@ export interface ObjectiveProgress {
 	reward_tokens: number;
 }
 
-/** Shape of the get_onboarding RPC jsonb result (ticket 006). */
+/** Shape of the get_onboarding RPC jsonb result. */
 export interface OnboardingState {
 	success: boolean;
 	error?: string;
@@ -33,7 +31,7 @@ export interface OnboardingState {
 	objectives?: ObjectiveProgress[];
 }
 
-/** Shape of the sign_up RPC jsonb result (ticket 006). */
+/** Shape of the sign_up RPC jsonb result. */
 export interface SignUpResult {
 	success: boolean;
 	error?: string;
@@ -53,7 +51,7 @@ export interface ObjectiveReward {
 	tokens_balance: number;
 }
 
-/** Shape of the check_objectives RPC jsonb result (ticket 006). */
+/** Shape of the check_objectives RPC jsonb result. */
 export interface CheckObjectivesResult {
 	success: boolean;
 	error?: string;

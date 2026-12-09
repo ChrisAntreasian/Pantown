@@ -1,14 +1,7 @@
 <script lang="ts">
-	// Admin dashboard (ticket 010): banker controls in one place — parameters
-	// (rendered GENERICAALLY from the bank_parameters registry), a read-only
-	// ledger explorer, the admin audit timeline, and the encounter scheduler
-	// (commissions + boss events with announcement preview).
-	//
-	// Server-side gating: +page.server.ts 403s non-admins before this renders,
-	// and every /api/admin route re-checks server-side. All mutations go
-	// through the audited admin RPCs (admin_set_parameter,
-	// admin_schedule_commission, schedule_boss_event) — nothing privileged is
-	// written from here directly.
+	// Admin dashboard: parameters, ledger explorer, audit timeline, encounter
+	// scheduler. Gated server-side (+page.server.ts); all mutations go through
+	// the audited admin RPCs — nothing privileged is written from here.
 	import { onMount } from 'svelte';
 	import type { PageProps } from './$types';
 	import type { ProfileInfo } from '#lib/canvas';

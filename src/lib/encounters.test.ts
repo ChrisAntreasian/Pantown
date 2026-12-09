@@ -1,4 +1,3 @@
-// Unit tests for the pure encounter helpers (ticket 008).
 import { describe, it, expect } from 'vitest';
 import {
 	bossResultLine,
@@ -128,7 +127,7 @@ describe('describeCheckResult', () => {
 });
 
 // ---------------------------------------------------------------------------
-// Boss event helpers (ticket 009)
+// Boss event helpers
 // ---------------------------------------------------------------------------
 
 describe('godInkName', () => {

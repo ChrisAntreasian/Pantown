@@ -1,15 +1,12 @@
-// GET/POST /api/admin/parameters — ticket 010 task 1.
-//
-// GET  -> list bank_parameters generically from the registry (no hard-coded
-//          key list — a new parameter row is a new dashboard field).
-// POST -> admin_set_parameter RPC (003): in-SQL is_admin check, integer-only,
-//          writes the admin_audit_log row itself. Server-side admin gate here
-//          FIRST (task 5), RPC re-checks in-SQL (defence in depth).
+// GET/POST /api/admin/parameters. GET lists bank_parameters generically from
+// the registry (no hard-coded key list); POST calls admin_set_parameter
+// (integer-only, in-SQL is_admin check). Server-side admin gate first.
 
 import { json } from '@sveltejs/kit';
 import type { RequestHandler } from './$types';
 import { sbFetch, sbRpc } from '#lib/server/supabase';
-import { adminDenied, isAdmin, rpcErrorStatus, UUID_RE } from '#lib/server/admin';
+import { adminDenied, isAdmin, UUID_RE } from '#lib/server/admin';
+import { rpcErrorStatus } from '#lib/server/errors';
 import type { BankParameter } from '#lib/admin';
 import type { AdminRpcResult } from '#lib/admin';
 

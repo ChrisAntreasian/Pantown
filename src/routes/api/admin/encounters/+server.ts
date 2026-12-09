@@ -1,17 +1,13 @@
-// GET/POST /api/admin/encounters — ticket 010 task 4 (scheduler).
-//
-// GET  -> encounters list for the scheduler (ALL states, newest window
-//          first) via the service role behind the server-side admin gate.
-// POST -> admin_schedule_commission RPC (this ticket's migration): in-SQL
-//          is_admin check, pattern-spec validation, encounter INSERT +
-//          admin_audit_log row in one transaction. The client sends a
-//          pattern-spec v1 params object built by commissionSpecFromForm;
-//          the RPC re-validates it authoritatively.
+// GET/POST /api/admin/encounters — scheduler. GET lists all encounter states
+// (newest window first); POST calls admin_schedule_commission (in-SQL is_admin
+// check, pattern-spec validation, audit row in one transaction). Server-side
+// admin gate first; the RPC re-validates the pattern spec authoritatively.
 
 import { json } from '@sveltejs/kit';
 import type { RequestHandler } from './$types';
 import { sbFetch, sbRpc } from '#lib/server/supabase';
-import { adminDenied, isAdmin, rpcErrorStatus, UUID_RE } from '#lib/server/admin';
+import { adminDenied, isAdmin, UUID_RE } from '#lib/server/admin';
+import { rpcErrorStatus } from '#lib/server/errors';
 import type { AdminEncounter, AdminRpcResult } from '#lib/admin';
 
 const ISO_RE = /^\d{4}-\d{2}-\d{2}([T ]\d{2}:\d{2}(:\d{2})?(\.\d+)?(Z|[+-]\d{2}:?\d{2})?)?$/;

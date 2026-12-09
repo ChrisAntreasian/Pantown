@@ -457,7 +457,9 @@ end;
 $$;
 
 -- ---------------------------------------------------------------------------
--- 8. grants: engine internals are server-only; check/read are public.
+-- 8. grants: engine internals are server-only; anon has no execute on any
+--    public function (ticket 014) — check/read stay available to
+--    authenticated/service_role.
 -- ---------------------------------------------------------------------------
 do $$
 declare
@@ -467,7 +469,7 @@ begin
   select id into v_seed from public.encounters
    where type = 'commission' and announcement like 'Founders'' Fountain%';
 
-  -- anon: engine internals denied, public check/read allowed
+  -- anon: everything denied (ticket 014 — zero anon-executable functions)
   execute $q$ set role anon $q$;
   begin
     execute 'select public.advance_encounters()';
@@ -484,11 +486,19 @@ begin
     raise exception 'CHECK 8 FAILED: anon could run commission_progress';
   exception when insufficient_privilege then null;
   end;
-  execute format('select public.check_encounter(%L)', v_seed);
-  execute 'select public.get_active_encounters()';
+  begin
+    execute format('select public.check_encounter(%L)', v_seed);
+    raise exception 'CHECK 8 FAILED: anon could run check_encounter';
+  exception when insufficient_privilege then null;
+  end;
+  begin
+    execute 'select public.get_active_encounters()';
+    raise exception 'CHECK 8 FAILED: anon could run get_active_encounters';
+  exception when insufficient_privilege then null;
+  end;
   execute $q$ reset role $q$;
 
-  -- authenticated: same split
+  -- authenticated: engine internals denied, check/read allowed
   execute $q$ set role authenticated $q$;
   begin
     execute 'select public.advance_encounters()';
@@ -498,7 +508,7 @@ begin
   execute format('select public.check_encounter(%L)', v_seed);
   execute 'select public.get_active_encounters()';
   execute $q$ reset role $q$;
-  raise notice 'OK [8]: engine internals server-only; check/read public';
+  raise notice 'OK [8]: anon fully denied; engine internals server-only; check/read public to authenticated';
 end;
 $$;
 

@@ -1,3 +1,2 @@
-// Shared code importable via the `#lib` alias.
-export const GAME_NAME = 'The Faucet';
-export const TAGLINE = 'city of ink. Coming soon.';
+// Barrel entry for the `#lib` alias (see package.json "imports").
+// Shared helpers live in sibling modules; this file stays dependency-free.

@@ -52,8 +52,10 @@ Do not restate these loosely; open the doc and follow it:
   `$derived`, `$props`) — runes mode is compiler-enforced in this repo.
 - **Mobile-first CSS** from the start: base styles are the phone layout, scale up with
   `min-width` queries.
-- **Out of scope until their tickets say otherwise:** game features, schema, auth flows
-  (ticket 002+), tile renderer (ticket 004).
+- **Out of scope until their tickets say otherwise:** session auth (ticket 013 — until it
+  lands, API route shells carry a claimed dev-actor id) and component extraction
+  (ticket 015). The MVP game features, schema, and tile renderer (tickets 002–010) are
+  built; don't expand them ad hoc.
 
 ## Commands
 

@@ -5,8 +5,7 @@
 
 	let { children }: LayoutProps = $props();
 
-	// PWA placeholder (ticket 001): register the service worker in production
-	// builds only, so dev-server module graphs are never cached behind it.
+	// Register the service worker in production builds only.
 	onMount(() => {
 		if (import.meta.env.PROD && 'serviceWorker' in navigator) {
 			navigator.serviceWorker.register('/sw.js').catch(() => {

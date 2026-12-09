@@ -1,6 +1,5 @@
-// POST /api/auctions/[id]/bids — ticket 007.
-// place_bid RPC with the dev actor in the body: validates reserve/high-bid,
-// escrows the bid, refunds the outbid high bidder, applies anti-snipe.
+// POST /api/auctions/[id]/bids — place_bid RPC with the dev actor in the body:
+// validates reserve/high-bid, escrows, refunds the outbid bidder, anti-snipe.
 // All integer tokens; the RPC is the only authority.
 
 import { json } from '@sveltejs/kit';

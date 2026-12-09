@@ -9,7 +9,7 @@ import {
 	taxPreview
 } from './canvas';
 
-describe('canvas helpers (ticket 004)', () => {
+describe('canvas helpers', () => {
 	it('palette contains no black or white', () => {
 		for (const color of PALETTE) {
 			expect(isPlayerColor(color)).toBe(true);
@@ -62,7 +62,7 @@ describe('canvas helpers (ticket 004)', () => {
 	});
 });
 
-describe('rent estimate (ticket 005)', () => {
+describe('rent estimate', () => {
 	it('rentEstimatePerDay mirrors the server integer floor math', () => {
 		// verification 005 check 5: value 25, yield 1%, 60-min windows -> 6
 		expect(rentEstimatePerDay(25, 1, 60)).toBe(6);

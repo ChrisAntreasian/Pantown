@@ -1,9 +1,6 @@
-// Pure encounter-engine helpers (ticket 008) — no Svelte, no network, unit-tested.
-//
-// The RPCs (get_active_encounters / check_encounter) and the pg_cron sweep
-// remain the only authority; everything here is display math (requirement
-// text, reward split preview, state labels). Detection and payout happen
-// server-side from pixels — the client never claims completion.
+// Pure encounter-engine helpers — no Svelte, no network. Display math only;
+// detection and payout happen server-side from pixels — the client never
+// claims completion.
 
 // ---------------------------------------------------------------------------
 // Shared API shapes (server routes + UI)
@@ -171,7 +168,7 @@ export function splitReward(total: number, contributors: number): { share: numbe
 }
 
 // ---------------------------------------------------------------------------
-// Boss event display helpers (ticket 009)
+// Boss event display helpers
 // ---------------------------------------------------------------------------
 
 /** Friendly name for the reserved god-mode inks. */

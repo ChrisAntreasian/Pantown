@@ -1,8 +1,6 @@
-// GET /api/admin/ledger — ticket 010 task 2: read-only ledger explorer.
-// Server-side admin gate (task 5) BEFORE the service-role read: the ledger
-// has no client read policy for other players' rows (002), so this route is
-// the only way admins see all money movement. Filters: profile, fee_kind,
-// date window (from/to), limit. Read-only — the ledger is append-only.
+// GET /api/admin/ledger — read-only ledger explorer. Server-side admin gate
+// BEFORE the service-role read (the ledger has no client read policy).
+// Filters: profile, fee_kind, date window, limit. Append-only table.
 
 import { json } from '@sveltejs/kit';
 import type { RequestHandler } from './$types';

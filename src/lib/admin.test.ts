@@ -1,4 +1,3 @@
-// Unit tests for the pure admin-dashboard helpers (ticket 010).
 import { describe, it, expect } from 'vitest';
 import {
 	auditActionLabel,

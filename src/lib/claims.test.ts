@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { describeClaimError, formatCountdown, minNextBid } from './claims';
 
-describe('claims helpers (ticket 007)', () => {
+describe('claims helpers', () => {
 	it('minNextBid starts at the reserve when there is no bid yet', () => {
 		expect(minNextBid(100, 0)).toBe(100);
 	});

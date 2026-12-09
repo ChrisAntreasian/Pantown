@@ -1,7 +1,6 @@
-// Server-side tile rendering (ticket 004, architecture §A): one tile = one
-// district, rendered as an SVG from the base color + painted pixel rows.
-// SVG (not PNG) keeps this dependency-free; it is still a real <img> tile on
-// the client — no per-pixel DOM.
+// Server-side tile rendering: one tile = one district, rendered as an SVG
+// from the base color + painted pixel rows. SVG keeps this dependency-free;
+// the client still gets a real <img> tile — no per-pixel DOM.
 
 import type { DistrictInfo, PixelRow } from '#lib/canvas';
 

@@ -1,7 +1,7 @@
 ---
 id: 014
 title: Review follow-up — small-fixes batch (a11y, shared error mapper, grants hygiene, dead exports, sbFetch sanitization, comment-artifact cleanup, stale refs)
-status: open
+status: done
 created: 2026-12-09
 depends-on: []
 user-gated: false
@@ -72,3 +72,82 @@ runs first in the fix chain. No behavior changes beyond what is listed.
 ## Out of scope
 - Session auth (013), component extraction (015), the broader grants-model philosophy
   beyond the measured anon-executable list.
+
+## Report — 2026-12-09
+
+**status: done** — all seven fixes landed; check/test/catalog/grep gates all clean.
+
+### What was done
+
+1. **m1 a11y:** the canvas tile `<img>` is now wrapped in a real
+   `<button type="button" class="tilebutton">` (visual preserved; `:focus-visible`
+   outline added; `touch-action` moved to the button). Both svelte-check a11y
+   warnings gone — baseline was 0 errors / 2 warnings, now **0 / 0**.
+2. **m2 shared error mapper:** new `src/lib/server/errors.ts` with the merged
+   `rpcErrorStatus` (409 canvas codes + 403/422/404/400 map). Removed the mapper
+   from `src/lib/server/admin.ts` (no re-export — no duplicate left); the pixels
+   route's local `errorStatus` deleted; all four consumer routes now import from
+   `#lib/server/errors`. New unit tests: `src/lib/server/errors.test.ts` (5 cases).
+3. **m3 grants hygiene:** new migration
+   `supabase/migrations/20261209140000_revoke_anon_execute.sql` — revokes EXECUTE
+   from `anon` on all five functions **and** adds
+   `alter default privileges … revoke execute on functions from anon` to close the
+   leak at the source (002 only revoked table/sequence defaults; function defaults
+   were the reason anon had execute at all). Applied to the running stack and
+   recorded in `supabase_migrations.schema_migrations`. **No exceptions needed** —
+   nothing genuinely required anon execute. Catalog check now returns zero
+   public functions with an anon ACL entry.
+4. **m4 dead exports:** deleted `GAME_NAME`/`TAGLINE` and `src/lib/index.test.ts`
+   (the whole file tested only those constants). `src/lib/index.ts` remains as the
+   `#lib` barrel entry. Chose deletion over wiring: every page already sets its own
+   hardcoded `<title>`, so wiring GAME_NAME into the layout would have meant also
+   editing 3+ page titles (scope creep).
+5. **n1 sbFetch sanitization:** upstream body is now `console.error`-logged
+   server-side; the thrown Error is `Supabase request failed (<status>)` only.
+6. **M2 comment cleanup:** all 51 flagged hits classified against the block-comment
+   criteria: header essays → rewritten to ≤3-line summaries (ticket/task narration
+   and stale "until ticket 006" identity notes stripped); pure narration (test-file
+   header lines, landing-page in-body notes) → deleted; section banners and short
+   JSDoc kept minus the `(ticket 0NN)` tags; `describe()` names in three test files
+   trimmed. The supabase.ts "WHY NOT @supabase/supabase-js" note compressed to one
+   clause in the 3-line header. No test depended on any comment text (full suite
+   passed with no restorations).
+7. **M3 docs half:** `profiles/+server.ts` header now points at ticket 013;
+   AGENTS.md's out-of-scope line rewritten to current state (session auth 013 +
+   component extraction 015 are the open items; 002–010 built).
+
+### Gates run (observed numbers)
+
+- `npm run check` → **0 errors, 0 warnings** (baseline: 2 warnings).
+- `npm test` → **6 test files, 61 tests passed** (was 58 before the 3 new mapper tests; index.test.ts's 1 test removed).
+- Catalog: `pg_proc` query for `anon=` ACL in schema public → **empty**.
+- Verification re-run as superuser: **002 ALL CHECKS PASSED** (ledger triggers still fire — trigger execution doesn't consult EXECUTE grants), **007 ALL CHECKS PASSED**, **008 ALL CHECKS PASSED**.
+- PostgREST smoke: `rpc/get_active_encounters` via service key → **200**; via anon key → **401**.
+- `grep -rn "(ticket 0" src/` → **empty** (also checked `static/`).
+
+### Divergences / unexpected items
+
+- **Verification scripts needed updating** (beyond the ticket's literal steps): 007's
+  check 8 asserted anon *could* execute `get_claims_state`, and 008's check 8 ran
+  `check_encounter`/`get_active_encounters` as anon expecting success. Both scripts
+  were flipped to assert the new intended state (anon denied everywhere; 007 also
+  now asserts authenticated *can* execute get_claims_state). Without this, the
+  ticket's own "re-run 007/008" instruction would have failed against the new grants.
+- **Extra scope in the migration:** the `alter default privileges` line. Without it
+  the five revokes hold but any future `create function` re-grants anon execute by
+  default — the ticket's stated goal ("zero anon-executable functions") wouldn't
+  survive the next migration.
+- The tile button's click rect is now the button box (4px narrower than the old
+  img border-box at the edges); `cellFromPoint` clamps, so no functional change,
+  noted for the 015 extraction.
+- `authenticated` still holds EXECUTE on `check_encounter` / `get_active_encounters` /
+  `get_claims_state` — left intact deliberately (ticket scope was anon; ticket 013's
+  user-token RPC calls may still use them). `block_ledger_mutation` / `set_updated_at`
+  also keep authenticated execute — flagged for the grants-model philosophy ticket
+  if one ever opens (explicitly out of scope here).
+- Per the ticket's constraint, `docs/handoffs/PROGRESS.md` was **not** touched
+  (the worker skill's progress-log step is overridden by the ticket).
+
+### Commits
+
+- Single commit on `main`: see `git log` (fix(014): review follow-up small-fixes batch).

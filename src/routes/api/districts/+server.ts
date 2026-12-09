@@ -4,7 +4,7 @@ import { json } from '@sveltejs/kit';
 import type { RequestHandler } from './$types';
 import { sbFetch } from '#lib/server/supabase';
 
-/** Landing-page listing: district basics + claims status (ticket 007). */
+/** Landing-page listing: district basics + claims status. */
 export interface DistrictListItem {
 	id: string;
 	name: string;
