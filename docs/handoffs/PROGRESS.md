@@ -38,3 +38,21 @@
   `compute_tax` fails for `authenticated` callers** (its inner
   `get_bank_parameter_integer` EXECUTE was revoked); follow-up ticket suggested in the
   005 report.
+- **2026-12-09 — ticket 006 (home base & onboarding): done.** New signup
+  (`sign_up` RPC → `/api/signup`) creates profile + generated `home_base`
+  district + `profiles.home_district_id`; the 003 trigger lands starter ink.
+  Four authored single-player objectives (data rows in `objectives`, kinds:
+  paint-cells / same-color / deployed-value in base) progress via
+  `check_objectives` (SECURITY DEFINER, recomputes from pixels, idempotent,
+  `player_objectives.completed_at` payout guard) and pay through new ledger
+  fee_kind `objective_reward`. Forfeiture (principle 9): pixels-DELETE trigger
+  accumulates `profiles.home_base_ink_drawn` when ink is reclaimed from the
+  player's own base; at `home_base_forfeit_ink_threshold` the
+  `home_base_benefits_forfeited` flag flips (UI note; mechanics are follow-up).
+  UI: landing "Join the city" panel → lands new players in their base with a
+  welcome; canvas home-base bar shows objectives + rewards + forfeit note.
+  `docs/tickets/verification/006.sql` passes clean; 003/004/005 re-verified;
+  `npm run check` 0 errors; `npm test` 16 passed; live E2E (signup → paint →
+  reward) confirmed through the dev server. Commits `dc0afa6`, `069497a` on
+  `main`. Gotcha recorded: never blanket-`revoke all on all tables` in a
+  migration — it strips earlier tickets' grants. Next: ticket 007 (claims).
