@@ -56,3 +56,25 @@
   reward) confirmed through the dev server. Commits `dc0afa6`, `069497a` on
   `main`. Gotcha recorded: never blanket-`revoke all on all tables` in a
   migration — it strips earlier tickets' grants. Next: ticket 007 (claims).
+- **2026-12-09 — ticket 007 (claims & auctions): done.**
+  `20261209120600_claims_auctions.sql`: `claim_district` (pending window from
+  `claim_window_hours`; competing claim converts to auction with
+  `auction_reserve_tokens` / new knob `auction_window_hours`; home bases
+  never claimable), `place_bid` (integer escrow via guarded wallet UPDATE,
+  immediate outbid refunds, anti-snipe `ends_at := greatest(ends_at, now() +
+  auction_extend_minutes)`), idempotent `resolve_auction` (`resolved_at`
+  guard; winner takes the district, winning escrow burns to the bank sink via
+  one `auction_payout` ledger row, treasury untouched; no-bid auctions fail
+  and re-open), `expire_pending_claims` (uncontested expiry wins outright),
+  `sweep_claims` + pg_cron `faucet-claims-sweep` (1 min), `get_claims_state`
+  read. UI: claims panel on the canvas page (claim CTA → pending countdown →
+  contest → auction with bid box + extension feedback → resolution badge),
+  district-list badges on the landing page, `/api/districts/[id]/claims` +
+  `/api/auctions/[id]/bids` routes, `src/lib/claims.ts` + 6 unit tests.
+  `docs/tickets/verification/007.sql` passes clean; live E2E confirmed
+  (claim → contest → bids → cron resolution). **Gotcha recorded: on this
+  PG 17.12 stack `if record_var is not null` in plpgsql ALWAYS takes the ELSE
+  branch for rowtype variables — use `if not (record_var is null)`.** 002's
+  cleanup FK error and 004's CHECK 8c failure are pre-existing (reproduced
+  without 007). `npm run check` 0 errors; `npm test` 22 passed. Commits on
+  `main`. Next: ticket 008 (encounter engine / commissions).

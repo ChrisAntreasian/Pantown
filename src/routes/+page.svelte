@@ -7,7 +7,14 @@
 	// Landing page: district list (canvas viewer entry) + the "ink at work"
 	// income dashboard (ticket 005 task 4) + signup (ticket 006 — new players
 	// land in a generated home base with starter ink and objectives).
-	let districts = $state<{ id: string; name: string; size: number }[]>([]);
+	// District rows carry claim_state so the list shows claim/auction badges.
+	let districts = $state<{
+		id: string;
+		name: string;
+		size: number;
+		claim_state: 'unclaimed' | 'pending' | 'auction' | 'resolved' | 'failed';
+		owner_profile_id: string | null;
+	}[]>([]);
 	let loaded = $state(false);
 
 	// Signup (ticket 006): display name -> sign_up RPC via /api/signup.
@@ -182,7 +189,18 @@
 				{#each districts as district (district.id)}
 					<li>
 						<a href="/canvas/{district.id}">{district.name}</a>
-						<span class="muted">{district.size}×{district.size}</span>
+						<span class="badges">
+							<span class="muted">{district.size}×{district.size}</span>
+							{#if district.owner_profile_id}
+								<span class="badge owned">owned</span>
+							{:else if district.claim_state === 'auction'}
+								<span class="badge auction">auction</span>
+							{:else if district.claim_state === 'pending'}
+								<span class="badge pending">claim pending</span>
+							{:else}
+								<span class="badge open">unclaimed</span>
+							{/if}
+						</span>
 					</li>
 				{/each}
 			</ul>
@@ -371,6 +389,41 @@
 		color: #fff;
 		font-weight: 600;
 		text-decoration: none;
+	}
+
+	.badges {
+		display: flex;
+		align-items: center;
+		gap: 0.4rem;
+	}
+
+	.badge {
+		font-size: 0.6875rem;
+		text-transform: uppercase;
+		letter-spacing: 0.06em;
+		padding: 0.15rem 0.45rem;
+		border-radius: 999px;
+		white-space: nowrap;
+	}
+
+	.badge.owned {
+		background: rgba(122, 199, 79, 0.25);
+		color: #b7f0b1;
+	}
+
+	.badge.auction {
+		background: rgba(255, 210, 63, 0.25);
+		color: #ffd23f;
+	}
+
+	.badge.pending {
+		background: rgba(158, 203, 255, 0.2);
+		color: #9ecbff;
+	}
+
+	.badge.open {
+		background: rgba(255, 255, 255, 0.12);
+		opacity: 0.75;
 	}
 
 	.muted {
