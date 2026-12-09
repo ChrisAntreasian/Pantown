@@ -1,7 +1,7 @@
 ---
 id: 005
 title: Rent accrual — scheduled treasury-funded rent on deployed ink, income display in dashboard
-status: open
+status: in-progress
 created: 2026-12-09
 depends-on: [004]
 user-gated: false
