@@ -1,7 +1,7 @@
 ---
 id: 006
 title: Home base & onboarding — assign base district at signup, starter flow, single-player improvement objectives v1
-status: open
+status: in-progress
 created: 2026-12-09
 depends-on: [004]
 user-gated: false
