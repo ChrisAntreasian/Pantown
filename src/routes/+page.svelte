@@ -1,22 +1,52 @@
 <script lang="ts">
 	import { onMount } from 'svelte';
-	import type { DistrictInfo } from '#lib/canvas';
+	import type { IncomeSummary, ProfileInfo } from '#lib/canvas';
 
-	// Landing page lists districts so the canvas viewer is reachable.
-	let districts = $state<DistrictInfo[]>([]);
+	// Landing page: district list (canvas viewer entry) + the "ink at work"
+	// income dashboard (ticket 005 task 4).
+	let districts = $state<{ id: string; name: string; size: number }[]>([]);
 	let loaded = $state(false);
+
+	// Income dashboard — dev-actor picker until auth lands (ticket 006),
+	// same pattern as the canvas viewer.
+	let profiles = $state<ProfileInfo[]>([]);
+	let selectedProfile = $state('');
+	let income = $state<IncomeSummary | null>(null);
+	let incomeLoading = $state(false);
 
 	onMount(() => {
 		fetch('/api/districts')
 			.then((r) => (r.ok ? r.json() : []))
-			.then((rows: DistrictInfo[]) => {
+			.then((rows) => {
 				districts = rows;
 				loaded = true;
 			})
 			.catch(() => {
 				loaded = true;
 			});
+		fetch('/api/profiles')
+			.then((r) => (r.ok ? r.json() : []))
+			.then((rows: ProfileInfo[]) => {
+				profiles = rows;
+				if (rows.length > 0) selectProfile(rows[0].id);
+			})
+			.catch(() => {});
 	});
+
+	function selectProfile(id: string) {
+		selectedProfile = id;
+		income = null;
+		incomeLoading = true;
+		fetch(`/api/income/${id}`)
+			.then((r) => (r.ok ? r.json() : null))
+			.then((data: IncomeSummary | null) => {
+				income = data && data.success ? data : null;
+				incomeLoading = false;
+			})
+			.catch(() => {
+				incomeLoading = false;
+			});
+	}
 </script>
 
 <svelte:head>
@@ -26,6 +56,59 @@
 <main>
 	<h1>The Faucet</h1>
 	<p>city of ink.</p>
+
+	<section class="panel" aria-label="ink at work">
+		<h2>Ink at work</h2>
+		{#if profiles.length === 0}
+			<p class="muted">no players yet</p>
+		{:else}
+			<label class="picker">
+				<span class="muted">player</span>
+				<select onchange={(e) => selectProfile(e.currentTarget.value)}>
+					{#each profiles as profile (profile.id)}
+						<option value={profile.id} selected={profile.id === selectedProfile}>
+							{profile.display_name}
+						</option>
+					{/each}
+				</select>
+			</label>
+
+			{#if incomeLoading}
+				<p class="muted">measuring ink…</p>
+			{:else if !income}
+				<p class="muted">no income data</p>
+			{:else}
+				<dl class="stats">
+					<div>
+						<dt>deployed ink</dt>
+						<dd>{income.deployed_pixels ?? 0} px · {income.deployed_value ?? 0} value</dd>
+					</div>
+					<div>
+						<dt>estimated rent / day</dt>
+						<dd>{income.estimated_rent_per_day ?? 0} tokens</dd>
+					</div>
+					<div>
+						<dt>rent earned so far</dt>
+						<dd>{income.lifetime_rent_tokens ?? 0} tokens</dd>
+					</div>
+				</dl>
+
+				{#if (income.recent_rent?.length ?? 0) > 0}
+					<h3 class="muted">recent rent</h3>
+					<ul class="rent-list">
+						{#each income.recent_rent ?? [] as entry (entry.id)}
+							<li>
+								<span class="amount">+{entry.amount}</span>
+								<span class="muted when">{new Date(entry.created_at).toLocaleDateString()}</span>
+							</li>
+						{/each}
+					</ul>
+				{:else}
+					<p class="muted">no rent paid yet — deploy ink to start earning</p>
+				{/if}
+			{/if}
+		{/if}
+	</section>
 
 	<nav aria-label="districts">
 		<h2>Districts</h2>
@@ -40,8 +123,8 @@
 						<a href="/canvas/{district.id}">{district.name}</a>
 						<span class="muted">{district.size}×{district.size}</span>
 					</li>
-			{/each}
-		</ul>
+				{/each}
+			</ul>
 		{/if}
 	</nav>
 </main>
@@ -73,6 +156,7 @@
 		opacity: 0.85;
 	}
 
+	section.panel,
 	nav {
 		margin-top: 1.5rem;
 		text-align: left;
@@ -80,11 +164,88 @@
 		max-width: 24rem;
 	}
 
-	nav h2 {
+	.panel {
+		background: rgba(0, 0, 0, 0.25);
+		border-radius: 0.5rem;
+		padding: 0.75rem 1rem;
+	}
+
+	h2 {
 		font-size: 1rem;
 		text-transform: uppercase;
 		letter-spacing: 0.08em;
 		opacity: 0.7;
+		margin: 0 0 0.5rem;
+	}
+
+	h3 {
+		font-size: 0.8125rem;
+		text-transform: uppercase;
+		letter-spacing: 0.08em;
+		margin: 0.75rem 0 0.25rem;
+	}
+
+	.picker {
+		display: flex;
+		flex-direction: column;
+		gap: 0.25rem;
+		margin-bottom: 0.75rem;
+	}
+
+	.picker select {
+		font: inherit;
+		padding: 0.375rem 0.5rem;
+		border-radius: 0.375rem;
+		border: none;
+		background: rgba(255, 255, 255, 0.9);
+		color: #222;
+	}
+
+	.stats {
+		margin: 0;
+		display: flex;
+		flex-direction: column;
+		gap: 0.375rem;
+	}
+
+	.stats div {
+		display: flex;
+		justify-content: space-between;
+		align-items: baseline;
+		gap: 0.5rem;
+	}
+
+	.stats dt {
+		opacity: 0.7;
+		font-size: 0.875rem;
+	}
+
+	.stats dd {
+		margin: 0;
+		font-weight: 600;
+		font-variant-numeric: tabular-nums;
+	}
+
+	.rent-list {
+		list-style: none;
+		padding: 0;
+		margin: 0;
+		display: flex;
+		flex-direction: column;
+		gap: 0.25rem;
+	}
+
+	.rent-list li {
+		display: flex;
+		justify-content: space-between;
+		align-items: baseline;
+		font-size: 0.9375rem;
+	}
+
+	.rent-list .amount {
+		color: #b7f0b1;
+		font-weight: 600;
+		font-variant-numeric: tabular-nums;
 	}
 
 	nav ul {
@@ -123,6 +284,26 @@
 
 		p {
 			font-size: 1.5rem;
+		}
+
+		/* Tablet and up: income dashboard beside the district list. */
+		main {
+			flex-direction: row;
+			flex-wrap: wrap;
+			align-items: flex-start;
+			justify-content: center;
+			gap: 2rem;
+			padding-top: 15vh;
+		}
+
+		h1,
+		main > p {
+			width: 100%;
+		}
+
+		section.panel,
+		nav {
+			margin-top: 0.5rem;
 		}
 	}
 </style>

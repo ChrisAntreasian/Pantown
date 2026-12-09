@@ -138,6 +138,52 @@ export interface ProfileInfo {
 	display_name: string;
 }
 
+/**
+ * Advisory rent estimate — mirrors public.get_income_summary / accrue_rent
+ * integer math: floor(value * yield * 1440 / (interval * 100)) tokens/day.
+ * The server remains the authority; this is display math only (ticket 005).
+ */
+export function rentEstimatePerDay(
+	deployedValue: number,
+	yieldPercent: number,
+	intervalMinutes: number
+): number {
+	if (
+		!Number.isInteger(deployedValue) ||
+		!Number.isInteger(yieldPercent) ||
+		!Number.isInteger(intervalMinutes)
+	) {
+		throw new Error('rentEstimatePerDay: integer math only');
+	}
+	if (deployedValue < 0 || yieldPercent < 0 || intervalMinutes <= 0) {
+		throw new Error('rentEstimatePerDay: invalid inputs');
+	}
+	return Math.floor((deployedValue * yieldPercent * 1440) / (intervalMinutes * 100));
+}
+
+/** One recent rent ledger entry, as returned by get_income_summary. */
+export interface RentEntry {
+	id: number;
+	amount: number;
+	note: string | null;
+	created_at: string;
+}
+
+/** Shape of the get_income_summary RPC jsonb result (ticket 005). */
+export interface IncomeSummary {
+	success: boolean;
+	error?: string;
+	message?: string;
+	profile_id?: string;
+	deployed_pixels?: number;
+	deployed_value?: number;
+	rent_yield_percent?: number;
+	accrual_interval_minutes?: number;
+	estimated_rent_per_day?: number;
+	lifetime_rent_tokens?: number;
+	recent_rent?: RentEntry[];
+}
+
 /** Shape of the place/reclaim RPC jsonb results (error fields optional). */
 export interface CanvasRpcResult {
 	success: boolean;

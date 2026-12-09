@@ -21,3 +21,20 @@
   now revoked per role) plus auth.uid() identity binding on buy_ink/admin_set_parameter.
   `docs/tickets/verification/003.sql` passes clean after `db reset`; `npm run check` 0 errors.
   Commits on `main` (see git log). Next: ticket 004 (tile renderer / placement).
+- **2026-12-09 — ticket 005 (rent accrual): done.** `20261209120400_rent_accrual.sql`:
+  `bank_treasury` singleton (tokens ≥ 0 CHECK, public-read), `rent_periods` idempotency
+  table, `rent_accrual_interval_minutes` knob, `accrue_rent()` (SECURITY DEFINER,
+  advisory lock + window PK ⇒ exactly-once per epoch-aligned window; rent =
+  floor(deployed ink value × yield / 100) credited in **tokens**; treasury locked and
+  clamped — shortfalls skip + log, never negative), `get_income_summary()` (invoker +
+  identity binding). Scheduled via pg_cron `faucet-rent-accrual` */5 min — gotcha:
+  pg_cron's SQL surface is the `cron` schema, NOT `extensions` (`with schema
+  extensions` is a no-op; `extensions.cron.schedule` parses as cross-database).
+  Verification `005.sql` (deactivates the live job during the run, re-activates at
+  cleanup): exactly-once, proportional, shortfall clamp, zero-floor skip, grants/RLS —
+  all pass after `db reset` (002→005 in sequence). Dashboard: `/api/income/[id]` +
+  "Ink at work" panel on the landing page; +2 unit tests. `npm run check` 0 errors;
+  `npm test` 9 passed; cron confirmed firing live. **Found (not fixed): 003 defect —
+  `compute_tax` fails for `authenticated` callers** (its inner
+  `get_bank_parameter_integer` EXECUTE was revoked); follow-up ticket suggested in the
+  005 report.
