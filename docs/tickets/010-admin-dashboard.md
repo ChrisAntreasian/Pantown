@@ -1,7 +1,7 @@
 ---
 id: 010
 title: Admin dashboard — bank parameter editor, ledger view, audit log, encounter scheduler, boss-event trigger
-status: open
+status: in-progress
 created: 2026-12-09
 depends-on: [003, 008, 009]
 user-gated: false
