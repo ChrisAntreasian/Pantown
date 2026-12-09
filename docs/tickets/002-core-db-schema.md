@@ -1,7 +1,7 @@
 ---
 id: 002
 title: Core database schema — wallets, ledger, bank parameters, districts, pixels, claims, encounters, audit log
-status: open
+status: in-progress
 created: 2026-12-09
 depends-on: [001]
 user-gated: false
