@@ -1,11 +1,45 @@
 <script lang="ts">
 	import { onMount } from 'svelte';
+	import { goto } from '$app/navigation';
 	import type { IncomeSummary, ProfileInfo } from '#lib/canvas';
+	import type { SignUpResult } from '#lib/onboarding';
 
 	// Landing page: district list (canvas viewer entry) + the "ink at work"
-	// income dashboard (ticket 005 task 4).
+	// income dashboard (ticket 005 task 4) + signup (ticket 006 — new players
+	// land in a generated home base with starter ink and objectives).
 	let districts = $state<{ id: string; name: string; size: number }[]>([]);
 	let loaded = $state(false);
+
+	// Signup (ticket 006): display name -> sign_up RPC via /api/signup.
+	let signupName = $state('');
+	let signupBusy = $state(false);
+	let signupError = $state<string | null>(null);
+
+	async function signup() {
+		const name = signupName.trim();
+		if (!name || signupBusy) return;
+		signupBusy = true;
+		signupError = null;
+		try {
+			const res = await fetch('/api/signup', {
+				method: 'POST',
+				headers: { 'content-type': 'application/json' },
+				body: JSON.stringify({ display_name: name })
+			});
+			const result = (await res.json()) as SignUpResult;
+			if (result.success && result.home_district_id) {
+				// Land the new player in their home base, welcomed + pointed
+				// at the first objective (ticket 006 task 2).
+				await goto(`/canvas/${result.home_district_id}?welcome=1`);
+				return;
+			}
+			signupError = result.message ?? 'Signup failed — try again.';
+		} catch {
+			signupError = 'Network error — signup not committed. Try again.';
+		} finally {
+			signupBusy = false;
+		}
+	}
 
 	// Income dashboard — dev-actor picker until auth lands (ticket 006),
 	// same pattern as the canvas viewer.
@@ -56,6 +90,33 @@
 <main>
 	<h1>The Faucet</h1>
 	<p>city of ink.</p>
+
+	<section class="panel" aria-label="join">
+		<h2>Join the city</h2>
+		<p class="muted">Pick a name. The bank grants starter ink and assigns you a home base.</p>
+		<form
+			class="signup"
+			onsubmit={(e) => {
+				e.preventDefault();
+				void signup();
+			}}
+		>
+			<input
+				type="text"
+				maxlength="64"
+				placeholder="your name"
+				value={signupName}
+				oninput={(e) => (signupName = e.currentTarget.value)}
+				disabled={signupBusy}
+			/>
+			<button type="submit" disabled={signupBusy || signupName.trim().length === 0}>
+				{signupBusy ? 'claiming…' : 'Claim a home base'}
+			</button>
+		</form>
+		{#if signupError}
+			<p class="signup-error" role="alert">{signupError}</p>
+		{/if}
+	</section>
 
 	<section class="panel" aria-label="ink at work">
 		<h2>Ink at work</h2>
@@ -190,6 +251,46 @@
 		flex-direction: column;
 		gap: 0.25rem;
 		margin-bottom: 0.75rem;
+	}
+
+	.signup {
+		display: flex;
+		gap: 0.5rem;
+	}
+
+	.signup input {
+		flex: 1;
+		min-width: 0;
+		font: inherit;
+		padding: 0.5rem 0.6rem;
+		border-radius: 0.375rem;
+		border: none;
+		background: rgba(255, 255, 255, 0.9);
+		color: #222;
+		min-height: 2.5rem; /* mobile touch target */
+	}
+
+	.signup button {
+		font: inherit;
+		font-weight: 600;
+		padding: 0.5rem 0.9rem;
+		min-height: 2.5rem;
+		border-radius: 0.375rem;
+		border: none;
+		background: #ffd23f;
+		color: #222;
+		cursor: pointer;
+	}
+
+	.signup button:disabled {
+		opacity: 0.5;
+		cursor: default;
+	}
+
+	.signup-error {
+		margin: 0.5rem 0 0;
+		font-size: 0.875rem;
+		color: #ffb3b3;
 	}
 
 	.picker select {
