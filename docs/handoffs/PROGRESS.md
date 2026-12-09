@@ -148,3 +148,9 @@
   `docs/design/phase2-loans-brief.md` — deliberately NOT ticketed until playtest 1
   (roadmap rule: feedback beats planning). Next: Chris's playtest via
   `docs/design/playtest-runbook.md`, then 011 (live editing) go/no-go.
+- **2026-12-09 — ticket 012 (compute_tax defect): done.** `compute_tax` is now SECURITY
+  DEFINER (search_path pinned, body unchanged) — authenticated direct calls no longer hit
+  the revoked `get_bank_parameter_integer`; repro now returns 5 for `compute_tax(100,'place')`.
+  Helper grants untouched. Verification `012.sql` clean; `npm test` 57/57; `npm run check`
+  0 errors. Commit `8fafa02` on `main`. Note recorded: the 003 onboarding trigger fires on
+  `public.profiles` inserts, not `auth.users` — fixture scripts must insert profiles.
