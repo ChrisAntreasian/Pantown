@@ -100,3 +100,40 @@ with anti-snipe timer extension — also used for real-estate claim conflicts, s
   names.
 - Scheduler: encounters transition state on a schedule or trigger; resolution is idempotent
   and replayable (audit + tests).
+
+## 4. Commission pattern spec v1 (shipped in ticket 008)
+
+A `commission` encounter is fully defined by rows in `encounters`; its JSONB `params`
+follows a small declarative format (implemented by `commission_progress` /
+`resolve_commission` in migration `20261209120700_encounters_commissions.sql`):
+
+```jsonc
+{
+  "kind": "composition",
+  "zones": [                                  // one entry per required region
+    { "zone": "nw",                           // nw | ne | sw | se | anywhere
+      "min_cells": { "7ac74f": 10 } },       // hex -> count needed in that zone
+    { "zone": "anywhere",
+      "min_cells": { "ffd23f": 6 } }
+  ],
+  "reward": { "ink": 300, "tokens": 150 },   // positive integers; never floats
+  "payout": "contributors"                   // contributors | owner
+}
+```
+
+Rules (verified by `docs/tickets/verification/008.sql`):
+
+- **Quadrants** are relative to the target district's size: `x*2 < size` and
+  `y*2 < size` define north/west; `anywhere` ignores position. Cells are counted
+  from `pixels` only — no client-trusted completion.
+- **Matching** is exact minimums: a zone is satisfied when every listed color has
+  at least its count in that zone; the commission matches when all zones are
+  satisfied. Overbuilding is allowed.
+- **Payout** is integer-only and idempotent (`resolved_at` guard): `contributors`
+  splits the reward equally among the profiles owning matched-zone pixels (floor
+  split, deterministic remainder to lowest ids); `owner` pays the district owner
+  (or stays `awaiting_owner` until one exists).
+- **Rewards** flow through wallets + `ledger` (`fee_kind = 'commission_reward'`),
+  never hard-coded amounts in code.
+- **Adding a commission = pure data:** insert a row (type + target districts +
+  schedule + params). No code change; the feed, detection, and payout are generic.
