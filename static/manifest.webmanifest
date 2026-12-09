@@ -1,0 +1,9 @@
+{
+	"name": "The Faucet",
+	"short_name": "Faucet",
+	"description": "A collaborative city-building game. City of ink — coming soon.",
+	"start_url": "/",
+	"display": "standalone",
+	"background_color": "#808080",
+	"theme_color": "#808080"
+}

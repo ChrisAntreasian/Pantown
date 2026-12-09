@@ -1,7 +1,7 @@
 ---
 id: 001
 title: Project scaffold — git repo, SvelteKit+TS PWA skeleton, Supabase local setup, CI, AGENTS.md
-status: open
+status: done
 created: 2026-12-09
 depends-on: []
 user-gated: false
@@ -50,3 +50,28 @@ passes, and `supabase start` works locally.
 ## Out of scope
 - Hosted Supabase project creation (user-gated; needed before deployment, not local dev).
 - Tile renderer (ticket 004). Schema (ticket 002).
+## Report — 2026-12-09
+
+status: done — repo is a runnable SvelteKit + TS PWA skeleton with local Supabase config, CI workflow, AGENTS.md, and a placeholder page.
+
+### Gates run
+
+- `npm run check` → 0 errors, 0 warnings (svelte-check + tsc strict).
+- `npm test` → 1 file, 1 test passed (vitest smoke test on `src/lib/index.ts`).
+- `supabase start` → succeeded (Docker 28.0.4 running); stack verified up, then `supabase stop`ped.
+- Dev server smoke: `curl http://localhost:5199/` renders "The Faucet" + "city of ink. Coming soon."
+
+### Deviations / unexpected items
+
+1. **No worktree/PR flow** — per dispatch overrides, worked directly on `main` in the main checkout, committed locally, no push, no PR.
+2. **CI cannot run yet** — `.github/workflows/ci.yml` is written (checkout → `npm ci` → `npm run check` → `npm test`, Node 22, push/PR on main) but there is no GitHub remote, so it has never executed. First real CI signal comes when a remote is created.
+3. **`supabase/config.toml` does not exist in CLI v3** — `supabase init` (CLI 3.5.0) generates `supabase/config.jsonc` instead. Kept the JSONC config; AGENTS.md documents this. Supabase CLI also suggested an experimental "faster stack" (config.jsonc + per-worktree ports); not adopted.
+4. **Port conflicts** — the default Supabase ports are taken on this machine (Colors stack on 543xx, hazards-app on 553xx). Shifted inkcity to 554xx in `supabase/config.jsonc` (api 55421, db 55422, studio 55423, mailpit 55424, analytics 55427, pooler 55429) to make `supabase start` succeed alongside them.
+5. **App is at repo root**, not `app/` — the SvelteKit scaffold (`sv create --template minimal --types ts`) was generated in gitignored `scratch/` and moved to root; noted in AGENTS.md repo layout.
+6. Scaffolder pins Svelte 5.57 + Kit 3.2 + Vite 8 + TS 6 (strict, runes mode compiler-enforced); vitest runs from a separate `vitest.config.ts` so unit tests don't load the SvelteKit plugin.
+7. PWA is minimal by design: manifest + no-op service worker placeholder registered in production builds only; no icons yet (worth a follow-up when branding exists).
+8. `docs/KICKOFF.md` left untracked and untouched, per dispatch brief.
+
+### Commits
+
+- `17b3bbe` — single scaffold commit on `main` (local only, no remote)

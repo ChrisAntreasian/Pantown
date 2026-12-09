@@ -7,7 +7,10 @@ called **ink** — issued by a central bank. Players deploy ink into districts o
 growing canvas, earn rent for ink that stays part of the city, and compete, cooperate,
 or clash through scheduled encounters (objectives, battles, boss events).
 
-**Status:** design phase. No code yet. Everything below is decisions-to-make, not decisions-made.
+**Status:** scaffolded (ticket 001). SvelteKit + TypeScript PWA skeleton runs locally;
+game logic, schema, and auth are still ahead in the queue. Design decisions in
+[`docs/design/`](docs/design/) are authoritative; locked decisions are carried in
+[`AGENTS.md`](AGENTS.md).
 
 ## Design docs
 
@@ -15,6 +18,24 @@ or clash through scheduled encounters (objectives, battles, boss events).
 - [`docs/design/concept.md`](docs/design/concept.md) — the game concept, economy loop, districts, rules
 - [`docs/design/encounters.md`](docs/design/encounters.md) — encounter types and the extensibility model
 - [`docs/design/architecture.md`](docs/design/architecture.md) — architecture: options, recommendations, decisions log
+
+## Running it
+
+Prereqs: Node 22+ and npm. For the local Supabase stack: Docker Desktop and the
+Supabase CLI (not installed globally here — use `npx --yes supabase`).
+
+```sh
+npm install
+npm run dev        # app at http://localhost:5173
+npm run check      # type-check (must be 0 errors)
+npm test           # smoke tests (vitest)
+
+npx --yes supabase start   # local Postgres/auth/storage stack
+npx --yes supabase stop
+```
+
+Note: local Supabase ports are offset to **554xx** (see `supabase/config.jsonc`) so the
+stack can coexist with other local Supabase projects; `supabase start` prints the URLs.
 
 ## Work queue
 
