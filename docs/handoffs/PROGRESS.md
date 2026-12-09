@@ -136,3 +136,15 @@
   `jsonb_object_length` does not exist on this PG 17 stack — use
   `jsonb_object_keys`. Commits `0835670`, `43e7bb3` + report on `main`.
   Next: ticket 011 (live editing / realtime — the first post-MVP ticket).
+- **2026-12-09 — MVP COMPLETE (tickets 001–010 all done).** The full playable loop is
+  built: signup → home base + starter ink → buy ink → paint/reclaim pixels (taxed both
+  ways, occupancy-atomic) → rent accrual (treasury, pg_cron) → base objectives →
+  district claims w/ anti-snipe auctions → commission encounters (Founders' Fountain)
+  → scheduled black/white boss events (Grey Tide) → admin dashboard (parameters, ledger,
+  audit, scheduler). Gates at completion: `npm test` 57 passed, `npm run check` 0 errors,
+  verification SQL 002–010 all clean. All work on local `main` (no GitHub remote yet).
+  Known defect found + ticketed: 012 (compute_tax permission landmine — reproduced, fix
+  chosen, worker dispatched). Phase 2 (loans) has a directional brief at
+  `docs/design/phase2-loans-brief.md` — deliberately NOT ticketed until playtest 1
+  (roadmap rule: feedback beats planning). Next: Chris's playtest via
+  `docs/design/playtest-runbook.md`, then 011 (live editing) go/no-go.
