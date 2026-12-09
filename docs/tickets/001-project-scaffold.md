@@ -74,4 +74,4 @@ status: done — repo is a runnable SvelteKit + TS PWA skeleton with local Supab
 
 ### Commits
 
-- `17b3bbe` — single scaffold commit on `main` (local only, no remote)
+- `7e56e39` — single scaffold commit on `main` (local only, no remote)
