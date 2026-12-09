@@ -170,3 +170,14 @@
   reaching `status: done` with a clean tree; halts on failure); logs in
   `scratch/worker-logs/chain.log`. Next: verify chain results and reports, then
   playtest 1 via `docs/design/playtest-runbook.md`.
+- **2026-12-09 — ticket 015 (component extraction): done.** All three page files are now
+  thin shells: canvas 929→322, admin 977→121, landing 770→160. Route-private components
+  under `src/routes/*/ _components/` (13 components + `districtFeed.svelte.ts` rune-class
+  poll loop); pure claim selectors (`activeAuction`, `activePending`, `ownerLabel`)
+  extracted to `src/lib/claims.ts` with 3 new tests (95/95). `npm run check` 0 errors /
+  0 warnings; scripted dev-server smoke passed (magic-link sign-in via Mailpit → signup →
+  paint → admin 200). Gotcha found: extracted components must fetch in `onMount`, not at
+  script top level — SvelteKit SSR rejects relative-URL eager fetch
+  (`ssr_fetch_relative_url`); full mapping table in the ticket report. Smoke profile
+  "Smoke015" (admin) left in the local DB. Commit on `main`. Next: playtest 1 via
+  `docs/design/playtest-runbook.md`.

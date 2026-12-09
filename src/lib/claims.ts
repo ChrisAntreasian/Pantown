@@ -70,6 +70,44 @@ export interface BidRpcResult {
 }
 
 // ---------------------------------------------------------------------------
+// State selectors (ticket 015 — extracted from the canvas page)
+// ---------------------------------------------------------------------------
+
+/**
+ * The auction the viewer should act on right now, or null: an auction only
+ * counts while it is unresolved AND the district's claim state says 'auction'.
+ */
+export function activeAuction(claims: ClaimsState | null | undefined): AuctionInfo | null {
+	const a = claims?.auction;
+	return a && !a.resolved_at && claims?.claim_state === 'auction' ? a : null;
+}
+
+/**
+ * The pending claim the viewer should see, or null: only while the district's
+ * claim state says 'pending'.
+ */
+export function activePending(
+	claims: ClaimsState | null | undefined
+): PendingClaimInfo | null {
+	const p = claims?.pending_claim;
+	return p && claims?.claim_state === 'pending' ? p : null;
+}
+
+/**
+ * Display label for whoever holds a pixel: the district owner's name when the
+ * holder is the recorded owner, "another player" otherwise. Pure — used by
+ * the canvas cell-action bar.
+ */
+export function ownerLabel(
+	pixelOwnerProfileId: string | null | undefined,
+	claims: ClaimsState | null | undefined
+): string {
+	return pixelOwnerProfileId && pixelOwnerProfileId === claims?.owner_profile_id
+		? (claims?.owner_name ?? 'another player')
+		: 'another player';
+}
+
+// ---------------------------------------------------------------------------
 // Display math
 // ---------------------------------------------------------------------------
 
