@@ -248,7 +248,10 @@ $$;
 -- ---------------------------------------------------------------------------
 alter table public.ledger disable trigger ledger_no_update;
 alter table public.ledger disable trigger ledger_no_delete;
-delete from public.ledger where note = 'verify-002 fixture';
+-- Delete by profile, not note: the 003 onboard trigger also writes grant
+-- rows for this fixture profile, and leaving them behind blocks the profile
+-- delete below (and leaves a walletless profile that breaks 003's fixtures).
+delete from public.ledger where profile_id = '00000000-0000-4000-8000-0000000000a2';
 alter table public.ledger enable trigger ledger_no_update;
 alter table public.ledger enable trigger ledger_no_delete;
 
