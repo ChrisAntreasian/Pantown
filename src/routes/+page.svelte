@@ -1,7 +1,9 @@
 <script lang="ts">
 	import { onMount } from 'svelte';
 	import { goto } from '$app/navigation';
-	import type { IncomeSummary, ProfileInfo } from '#lib/canvas';
+	import { page } from '$app/state';
+	import type { IncomeSummary } from '#lib/canvas';
+	import type { MeResponse } from './api/me/+server';
 	import type { SignUpResult } from '#lib/onboarding';
 	import {
 		bossStatusLine,
@@ -22,11 +24,77 @@
 	}[]>([]);
 	let loaded = $state(false);
 
-	// Signup: display name -> sign_up RPC via /api/signup.
+	// Session state (ticket 013): who is signed in, and do they have a profile
+	// yet? Signed-out visitors get the magic-link form; signed-in users without
+	// a profile get the display-name step (sign_up RPC); everyone else sees
+	// their income dashboard.
+	let me = $state<MeResponse | null>(null);
+	let meLoading = $state(true);
+
+	let signInEmail = $state('');
+	let signInBusy = $state(false);
+	let signInSent = $state(false);
+	let authError = $state<string | null>(null);
+
 	let signupName = $state('');
 	let signupBusy = $state(false);
 	let signupError = $state<string | null>(null);
 
+	let income = $state<IncomeSummary | null>(null);
+	let incomeLoading = $state(false);
+
+	async function loadMe() {
+		try {
+			const res = await fetch('/api/me');
+			me = res.ok ? ((await res.json()) as MeResponse) : null;
+			if (me?.authenticated && me.profile) void loadIncome();
+		} catch {
+			me = null;
+		} finally {
+			meLoading = false;
+		}
+	}
+
+	onMount(() => {
+		if (page.url.searchParams.get('auth') === 'error') {
+			authError = 'That sign-in link is invalid or expired — request a new one.';
+		}
+		void loadMe();
+		fetch('/api/districts')
+			.then((r) => (r.ok ? r.json() : []))
+			.then((rows) => {
+				districts = rows;
+				loaded = true;
+			})
+			.catch(() => {
+				loaded = true;
+			});
+		loadEncounters();
+	});
+
+	// Magic-link sign-in: email -> Supabase sends the link -> /auth/confirm.
+	async function sendSignInLink() {
+		const email = signInEmail.trim();
+		if (!email || signInBusy) return;
+		signInBusy = true;
+		authError = null;
+		try {
+			const res = await fetch('/api/auth/signin', {
+				method: 'POST',
+				headers: { 'content-type': 'application/json' },
+				body: JSON.stringify({ email })
+			});
+			const result = (await res.json()) as { success?: boolean; message?: string };
+			if (result.success) signInSent = true;
+			else authError = result.message ?? 'Could not send the sign-in link.';
+		} catch {
+			authError = 'Network error — try again.';
+		} finally {
+			signInBusy = false;
+		}
+	}
+
+	// First-time users: display name -> sign_up RPC via /api/signup.
 	async function signup() {
 		const name = signupName.trim();
 		if (!name || signupBusy) return;
@@ -51,31 +119,25 @@
 		}
 	}
 
-	// Income dashboard — dev-actor picker until session auth lands.
-	let profiles = $state<ProfileInfo[]>([]);
-	let selectedProfile = $state('');
-	let income = $state<IncomeSummary | null>(null);
-	let incomeLoading = $state(false);
+	async function signOut() {
+		await fetch('/api/auth/signout', { method: 'POST' });
+		me = { authenticated: false, user: null, profile: null };
+		income = null;
+		signInSent = false;
+	}
 
-	onMount(() => {
-		fetch('/api/districts')
-			.then((r) => (r.ok ? r.json() : []))
-			.then((rows) => {
-				districts = rows;
-				loaded = true;
-			})
-			.catch(() => {
-				loaded = true;
-			});
-		fetch('/api/profiles')
-			.then((r) => (r.ok ? r.json() : []))
-			.then((rows: ProfileInfo[]) => {
-				profiles = rows;
-				if (rows.length > 0) selectProfile(rows[0].id);
-			})
-			.catch(() => {});
-		loadEncounters();
-	});
+	async function loadIncome() {
+		incomeLoading = true;
+		try {
+			const res = await fetch('/api/income');
+			const data = res.ok ? ((await res.json()) as IncomeSummary) : null;
+			income = data && data.success ? data : null;
+		} catch {
+			income = null;
+		} finally {
+			incomeLoading = false;
+		}
+	}
 
 	// Encounters feed from /api/encounters; "check" triggers server-side
 	// commission detection. Nothing is decided client-side.
@@ -110,20 +172,6 @@
 		}
 	}
 
-	function selectProfile(id: string) {
-		selectedProfile = id;
-		income = null;
-		incomeLoading = true;
-		fetch(`/api/income/${id}`)
-			.then((r) => (r.ok ? r.json() : null))
-			.then((data: IncomeSummary | null) => {
-				income = data && data.success ? data : null;
-				incomeLoading = false;
-			})
-			.catch(() => {
-				incomeLoading = false;
-			});
-	}
 </script>
 
 <svelte:head>
@@ -135,27 +183,65 @@
 	<p>city of ink.</p>
 
 	<section class="panel" aria-label="join">
-		<h2>Join the city</h2>
-		<p class="muted">Pick a name. The bank grants starter ink and assigns you a home base.</p>
-		<form
-			class="signup"
-			onsubmit={(e) => {
-				e.preventDefault();
-				void signup();
-			}}
-		>
-			<input
-				type="text"
-				maxlength="64"
-				placeholder="your name"
-				value={signupName}
-				oninput={(e) => (signupName = e.currentTarget.value)}
-				disabled={signupBusy}
-			/>
-			<button type="submit" disabled={signupBusy || signupName.trim().length === 0}>
-				{signupBusy ? 'claiming…' : 'Claim a home base'}
-			</button>
-		</form>
+		{#if meLoading}
+			<h2>Join the city</h2>
+			<p class="muted">checking your seat…</p>
+		{:else if !me?.authenticated}
+			<h2>Join the city</h2>
+			<p class="muted">Sign in with a magic link. New here? The bank grants starter ink and assigns you a home base.</p>
+			{#if signInSent}
+				<p class="signup-ok" role="status">Check your email — your sign-in link is on its way.</p>
+			{:else}
+				<form
+					class="signup"
+					onsubmit={(e) => {
+						e.preventDefault();
+						void sendSignInLink();
+					}}
+				>
+					<input
+						type="email"
+						maxlength="254"
+						placeholder="your email"
+						value={signInEmail}
+						oninput={(e) => (signInEmail = e.currentTarget.value)}
+						disabled={signInBusy}
+					/>
+					<button type="submit" disabled={signInBusy || signInEmail.trim().length === 0}>
+						{signInBusy ? 'sending…' : 'Send magic link'}
+					</button>
+				</form>
+			{/if}
+		{:else if !me.profile}
+			<h2>Claim your home base</h2>
+			<p class="muted">Signed in as {me.user?.email}. Pick a name — the bank grants starter ink and assigns you a home base.</p>
+			<form
+				class="signup"
+				onsubmit={(e) => {
+					e.preventDefault();
+					void signup();
+				}}
+			>
+				<input
+					type="text"
+					maxlength="64"
+					placeholder="your name"
+					value={signupName}
+					oninput={(e) => (signupName = e.currentTarget.value)}
+					disabled={signupBusy}
+				/>
+				<button type="submit" disabled={signupBusy || signupName.trim().length === 0}>
+					{signupBusy ? 'claiming…' : 'Claim a home base'}
+				</button>
+			</form>
+		{:else}
+			<h2>Welcome, {me.profile.display_name}</h2>
+			<p class="muted">Signed in as {me.user?.email}.</p>
+			<button type="button" class="enc-check" onclick={() => void signOut()}>sign out</button>
+		{/if}
+		{#if authError}
+			<p class="signup-error" role="alert">{authError}</p>
+		{/if}
 		{#if signupError}
 			<p class="signup-error" role="alert">{signupError}</p>
 		{/if}
@@ -226,20 +312,9 @@
 
 	<section class="panel" aria-label="ink at work">
 		<h2>Ink at work</h2>
-		{#if profiles.length === 0}
-			<p class="muted">no players yet</p>
+		{#if !me?.authenticated || !me.profile}
+			<p class="muted">sign in to see your ink at work</p>
 		{:else}
-			<label class="picker">
-				<span class="muted">player</span>
-				<select onchange={(e) => selectProfile(e.currentTarget.value)}>
-					{#each profiles as profile (profile.id)}
-						<option value={profile.id} selected={profile.id === selectedProfile}>
-							{profile.display_name}
-						</option>
-					{/each}
-				</select>
-			</label>
-
 			{#if incomeLoading}
 				<p class="muted">measuring ink…</p>
 			{:else if !income}
@@ -307,8 +382,8 @@
 	</nav>
 
 	<footer class="admin-foot">
-		<!-- Gated server-side; the link carries the selected dev actor. -->
-		<a href={selectedProfile ? `/admin?actor=${selectedProfile}` : '/admin'}>admin</a>
+		<!-- Gated server-side on the session (ticket 013). -->
+		<a href="/admin">admin</a>
 	</footer>
 </main>
 
@@ -368,13 +443,6 @@
 		margin: 0.75rem 0 0.25rem;
 	}
 
-	.picker {
-		display: flex;
-		flex-direction: column;
-		gap: 0.25rem;
-		margin-bottom: 0.75rem;
-	}
-
 	.signup {
 		display: flex;
 		gap: 0.5rem;
@@ -415,13 +483,10 @@
 		color: #ffb3b3;
 	}
 
-	.picker select {
-		font: inherit;
-		padding: 0.375rem 0.5rem;
-		border-radius: 0.375rem;
-		border: none;
-		background: rgba(255, 255, 255, 0.9);
-		color: #222;
+	.signup-ok {
+		margin: 0.5rem 0 0;
+		font-size: 0.9375rem;
+		color: #b7f0b1;
 	}
 
 	.stats {

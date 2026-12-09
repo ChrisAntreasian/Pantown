@@ -20,16 +20,37 @@ npm run dev                 # SvelteKit dev server
 
 Open the dev URL on your phone (same Wi-Fi) **and** desktop — mobile-first is the target.
 
+## 1.5 Sign in (ticket 013 — replaces the old dev-actor picker)
+
+There is no player picker anymore; identity comes from a real session.
+
+1. **Open the app at `http://127.0.0.1:5173` — use `127.0.0.1`, not `localhost`.**
+   Local GoTrue's redirect allowlist (generated from `supabase/config.jsonc`) does not
+   match `localhost` links, so a magic link requested from a `localhost` page silently
+   falls back to the site URL. `http://127.0.0.1:5173` is allowlisted and works.
+2. Enter your email in the landing-page sign-in box → a magic-link email is sent.
+3. **Read the link locally:** the local stack captures all mail in Mailpit — open
+   `http://127.0.0.1:55424` in a browser (or `GET /api/v1/messages` on that port for
+   scripting). Open the "Your sign-in link" message; clicking it signs you in.
+4. **First time?** After sign-in you get a display-name step (`/api/signup`) — pick one;
+   you land in a generated home-base district with starter ink.
+5. **Admin:** no session is admin by default. Promote yourself once per fresh DB:
+   `docker exec -it supabase_db_inkcity psql -U postgres -d postgres -c
+   "update public.profiles set is_admin = true where display_name = 'You';"`
+   then sign out and back in; `/admin` gates on the session, not a claimed actor.
+
 ## 2. The loop tour (~15 min, do in order)
 
-1. **Sign up** (magic link) → you land in a generated home-base district with starter ink.
+1. **Sign in** (magic link, §1.5; first time adds the display-name step) → you land in a
+   generated home-base district with starter ink.
 2. **Paint** — tap cells in your base; watch place-tax deductions and the tile update.
 3. **Complete a base objective** (e.g. "paint N cells") → reward lands in ledger.
 4. **Buy ink** from the bank panel; check wallet + ledger rows.
 5. **Reclaim** a cell → reclaim tax; note the home-base forfeit counter if you pull
    base ink out.
 6. **Watch rent** — wait/accrue; check the "Ink at work" income panel.
-7. **Claim a district** → it goes pending; (second account or SQL) contest it → auction
+7. **Claim a district** → it goes pending; (second email = second account via the same
+   magic-link flow, or SQL) contest it → auction
    with countdown + bid extension; let cron resolve it.
 8. **Complete Founders' Fountain** commission (pattern spec in ticket 008 /
    `docs/design/encounters.md`) → grant lands.

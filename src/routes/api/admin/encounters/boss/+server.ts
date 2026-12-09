@@ -1,19 +1,23 @@
 // POST /api/admin/encounters/boss — serialize the boss form into a transform
-// spec and call schedule_boss_event; the in-SQL is_admin check, structural
-// validation and audit row stay server-side. Admin gate first, RPC re-checks.
+// spec and call schedule_boss_event with the user's token (p_admin_id =
+// session user). Session gate first (ticket 013: no claimed actor); the
+// in-SQL is_admin + auth.uid() checks, structural validation and audit row
+// stay server-side.
 
 import { json } from '@sveltejs/kit';
 import type { RequestHandler } from './$types';
-import { sbRpc } from '#lib/server/supabase';
-import { adminDenied, isAdmin, UUID_RE } from '#lib/server/admin';
+import { isAdmin, UUID_RE } from '#lib/server/admin';
+import { requireAdminSession, userRpc } from '#lib/server/session';
 import { rpcErrorStatus } from '#lib/server/errors';
 import type { AdminRpcResult } from '#lib/admin';
 
 const ISO_RE = /^\d{4}-\d{2}-\d{2}([T ]\d{2}:\d{2}(:\d{2})?(\.\d+)?(Z|[+-]\d{2}:?\d{2})?)?$/;
 
-export const POST: RequestHandler = async ({ request }) => {
+export const POST: RequestHandler = async ({ request, locals }) => {
+	const session = await requireAdminSession(locals, isAdmin);
+	if ('error' in session) return session.error;
+
 	const body = (await request.json().catch(() => null)) as {
-		actor?: string;
 		target_district_ids?: string[];
 		starts_at?: string;
 		ends_at?: string;
@@ -23,11 +27,7 @@ export const POST: RequestHandler = async ({ request }) => {
 		announcement?: string;
 	} | null;
 
-	if (!body?.actor || !UUID_RE.test(body.actor)) {
-		return json({ success: false, error: 'bad_request', message: 'actor uuid required' }, { status: 400 });
-	}
-	if (!(await isAdmin(body.actor))) return json(adminDenied(), { status: 403 });
-	if (!Array.isArray(body.target_district_ids) || body.target_district_ids.length === 0) {
+	if (!body || !Array.isArray(body.target_district_ids) || body.target_district_ids.length === 0) {
 		return json(
 			{ success: false, error: 'bad_request', message: 'target_district_ids required' },
 			{ status: 400 }
@@ -52,8 +52,8 @@ export const POST: RequestHandler = async ({ request }) => {
 		return json({ success: false, error: 'bad_request', message: 'mode must be overwrite or clear' }, { status: 400 });
 	}
 
-	const result = await sbRpc<AdminRpcResult>('schedule_boss_event', {
-		p_admin_id: body.actor,
+	const called = await userRpc<AdminRpcResult>(session.client, 'schedule_boss_event', {
+		p_admin_id: session.user.id,
 		p_target_district_ids: body.target_district_ids,
 		p_starts_at: body.starts_at,
 		p_ends_at: body.ends_at,
@@ -65,5 +65,8 @@ export const POST: RequestHandler = async ({ request }) => {
 		},
 		p_announcement: body.announcement ?? ''
 	});
+	if ('error' in called) return called.error;
+
+	const result = called.result;
 	return json(result, { status: result.success ? 201 : rpcErrorStatus(result.error) });
 };

@@ -1,11 +1,13 @@
 // GET /api/districts/[id]/state — everything the viewer needs in one shot:
-// district, tunable params (public by design), pixel rows, and (optional) the
-// wallet of ?user=<profile id> via get_wallet (service key bypasses RLS by
-// design; the viewer explicitly picks the dev actor until session auth lands).
+// district, tunable params (public by design), pixel rows, and the SESSION
+// user's wallet (ticket 013: the ?user= identity claim is gone — the wallet is
+// fetched with the user's own token via get_wallet when signed in, null
+// otherwise).
 
 import { json } from '@sveltejs/kit';
 import type { RequestHandler } from './$types';
-import { sbFetch, sbRpc, sbSelectAll } from '#lib/server/supabase';
+import { sbFetch, sbSelectAll } from '#lib/server/supabase';
+import { sessionUser, userRpc } from '#lib/server/session';
 import type {
 	CanvasParams,
 	CanvasState,
@@ -14,7 +16,7 @@ import type {
 	WalletInfo
 } from '#lib/canvas';
 
-export const GET: RequestHandler = async ({ params, url }) => {
+export const GET: RequestHandler = async ({ params, locals }) => {
 	const districts = await sbSelectAll<DistrictInfo>(
 		'districts',
 		`id=eq.${params.id}&select=id,name,size,base_color,pixel_version`
@@ -39,14 +41,19 @@ export const GET: RequestHandler = async ({ params, url }) => {
 		`district_id=eq.${params.id}&select=x,y,color_hex,owner_profile_id,ink_cost,version&order=x,y`
 	);
 
+	// Wallet: session-only. The RPC runs with the user's token, so its
+	// auth.uid() binding check is live even though the id matches by
+	// construction (defence in depth).
 	let wallet: WalletInfo | null = null;
-	const user = url.searchParams.get('user');
-	if (user && /^[0-9a-f-]{36}$/i.test(user)) {
-		const res = await sbRpc<{ success: boolean; ink?: number; tokens?: number }>('get_wallet', {
-			p_user_id: user
-		});
-		if (res.success) {
-			wallet = { ink: res.ink ?? 0, tokens: res.tokens ?? 0 };
+	const user = sessionUser(locals.user);
+	if (user && locals.supabase) {
+		const called = await userRpc<{ success: boolean; ink?: number; tokens?: number }>(
+			locals.supabase,
+			'get_wallet',
+			{ p_user_id: user.id }
+		);
+		if ('result' in called && called.result.success) {
+			wallet = { ink: called.result.ink ?? 0, tokens: called.result.tokens ?? 0 };
 		}
 	}
 

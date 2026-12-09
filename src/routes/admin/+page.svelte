@@ -3,7 +3,6 @@
 	// scheduler. Gated server-side (+page.server.ts); all mutations go through
 	// the audited admin RPCs — nothing privileged is written from here.
 	import { onMount } from 'svelte';
-	import type { PageProps } from './$types';
 	import type { ProfileInfo } from '#lib/canvas';
 	import { encounterStateLabel } from '#lib/encounters';
 	import {
@@ -25,8 +24,8 @@
 		type LedgerRow
 	} from '#lib/admin';
 
-	let { data }: PageProps = $props();
-	let actor = $derived(data.actor as string);
+	// Ticket 013: identity is session-derived — the page load gates on
+	// locals.user + is_admin; no actor parameter exists anywhere.
 
 	type Tab = 'params' | 'ledger' | 'audit' | 'encounters';
 	let tab = $state<Tab>('params');
@@ -39,7 +38,7 @@
 	let paramFeedback = $state<Record<string, { ok: boolean; text: string } | null>>({});
 
 	async function loadParameters() {
-		const res = await fetch(`/api/admin/parameters?actor=${actor}`);
+		const res = await fetch('/api/admin/parameters');
 		const body = (await res.json()) as { parameters?: BankParameter[] };
 		parameters = body.parameters ?? [];
 		paramsLoaded = true;
@@ -57,7 +56,7 @@
 			const res = await fetch('/api/admin/parameters', {
 				method: 'POST',
 				headers: { 'content-type': 'application/json' },
-				body: JSON.stringify({ actor, key, value })
+				body: JSON.stringify({ key, value })
 			});
 			const result = (await res.json()) as AdminRpcResult;
 			if (result.success) {
@@ -83,7 +82,7 @@
 	let profiles = $state<ProfileInfo[]>([]);
 
 	async function loadLedger() {
-		const q = new URLSearchParams({ actor, limit: '50' });
+		const q = new URLSearchParams({ limit: '50' });
 		if (ledgerProfile) q.set('profile', ledgerProfile);
 		if (ledgerFeeKind.trim()) q.set('fee_kind', ledgerFeeKind.trim());
 		if (ledgerFrom) q.set('from', ledgerFrom);
@@ -99,7 +98,7 @@
 	let auditLoaded = $state(false);
 
 	async function loadAudit() {
-		const res = await fetch(`/api/admin/audit?actor=${actor}&limit=50`);
+		const res = await fetch('/api/admin/audit?limit=50');
 		const body = (await res.json()) as { audit?: AuditRow[] };
 		audit = body.audit ?? [];
 		auditLoaded = true;
@@ -111,7 +110,7 @@
 	let districts = $state<{ id: string; name: string }[]>([]);
 
 	async function loadEncounters() {
-		const res = await fetch(`/api/admin/encounters?actor=${actor}`);
+		const res = await fetch('/api/admin/encounters');
 		const body = (await res.json()) as { encounters?: AdminEncounter[] };
 		encounters = body.encounters ?? [];
 		encountersLoaded = true;
@@ -126,7 +125,8 @@
 	}
 
 	onMount(() => {
-		fetch('/api/profiles')
+		// Gated player list (ticket 013 removed the public /api/profiles).
+		fetch('/api/admin/profiles')
 			.then((r) => (r.ok ? r.json() : []))
 			.then((rows: ProfileInfo[]) => (profiles = rows))
 			.catch(() => {});
@@ -179,7 +179,6 @@
 				method: 'POST',
 				headers: { 'content-type': 'application/json' },
 				body: JSON.stringify({
-					actor,
 					target_district_id: cfDistrict,
 					starts_at: new Date(cfStart).toISOString(),
 					ends_at: new Date(cfEnd).toISOString(),
@@ -238,7 +237,6 @@
 				method: 'POST',
 				headers: { 'content-type': 'application/json' },
 				body: JSON.stringify({
-					actor,
 					target_district_ids: bfDistricts,
 					starts_at: new Date(bfStart).toISOString(),
 					ends_at: new Date(bfEnd).toISOString(),

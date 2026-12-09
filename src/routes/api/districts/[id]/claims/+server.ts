@@ -1,13 +1,13 @@
-// GET/POST /api/districts/[id]/claims. GET -> get_claims_state RPC: owner,
-// pending claim, latest auction block. POST -> claim_district RPC with the
-// claimed dev actor's user_id in the body. Thin shell over the RPCs.
+// GET/POST /api/districts/[id]/claims. GET -> get_claims_state RPC (public
+// district state, service key). POST -> claim_district with the SESSION user
+// (ticket 013: no user_id in the body; the RPC runs with the user's access
+// token so its auth.uid() binding is the authority).
 
 import { json } from '@sveltejs/kit';
 import type { RequestHandler } from './$types';
 import { sbRpc } from '#lib/server/supabase';
+import { requireSession, userRpc } from '#lib/server/session';
 import type { ClaimRpcResult, ClaimsState } from '#lib/claims';
-
-const UUID_RE = /^[0-9a-f-]{36}$/i;
 
 export const GET: RequestHandler = async ({ params }) => {
 	const state = await sbRpc<ClaimsState>('get_claims_state', {
@@ -19,14 +19,16 @@ export const GET: RequestHandler = async ({ params }) => {
 	return json(state);
 };
 
-export const POST: RequestHandler = async ({ params, request }) => {
-	const body = (await request.json().catch(() => null)) as { user_id?: string } | null;
-	if (!body?.user_id || !UUID_RE.test(body.user_id)) {
-		return json({ success: false, error: 'profile_not_found', message: 'user_id required' }, { status: 400 });
-	}
-	const result = await sbRpc<ClaimRpcResult>('claim_district', {
-		p_user_id: body.user_id,
+export const POST: RequestHandler = async ({ params, locals }) => {
+	const session = requireSession(locals);
+	if ('error' in session) return session.error;
+
+	const called = await userRpc<ClaimRpcResult>(session.client, 'claim_district', {
+		p_user_id: session.user.id,
 		p_district_id: params.id
 	});
+	if ('error' in called) return called.error;
+
+	const result = called.result;
 	return json(result, { status: result.success ? 200 : 409 });
 };

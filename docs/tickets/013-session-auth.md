@@ -1,7 +1,7 @@
 ---
 id: 013
 title: Session auth — magic-link sign-in, session-bound identity on API routes, user-token RPC calls (fixes review B1/M1)
-status: open
+status: done
 created: 2026-12-09
 depends-on: [014]
 user-gated: false
@@ -96,3 +96,111 @@ message that explicitly flagged the dependency) — record this in the report.
 ## Out of scope
 - Component extraction (015), live editing (011), rate limiting / Sybil measures beyond
   magic-link auth (the locked intermediate defense), production deploy concerns.
+
+---
+
+## Report — 2026-12-09, worker
+
+**Dependency authorization (required record):** Chris approved `@supabase/ssr` (with its
+required `@supabase/supabase-js` peer) on 2026-12-09 — "Ok fix the issues please" in
+reply to a message that explicitly flagged the dependency. Installed:
+`@supabase/ssr@0.12.7`, `@supabase/supabase-js@2.120.0`.
+
+### What was built
+
+**Session plumbing (task 1)**
+- `src/hooks.server.ts`: per-request `createServerClient` (@supabase/ssr, cookie adapters
+  over `event.cookies`, storage key `faucet-auth-token`) → `locals.supabase`; session user
+  resolved via `auth.getUser()` → `locals.user`. Types in `src/app.d.ts`.
+- `src/lib/server/session.ts`: `requireSession` (401), `requireAdminSession` (401 → 403,
+  probes `is_admin` of the **session** id), `userRpc` (calls RPCs with the user's access
+  token; client-level failures → 502). Env unchanged: hooks use the existing
+  `SUPABASE_URL`/`SUPABASE_ANON_KEY` private env (the anon key stays in the browser via
+  supabase-js anyway; the **service key never left the server**).
+- Kit 3 notes: `Handle` type comes from `@sveltejs/kit/hooks`; `redirect()` takes
+  `(status, location)`.
+
+**Magic-link sign-in + sign-up (tasks 2–3)**
+- `POST /api/auth/signin` → `signInWithOtp` (`shouldCreateUser: true`,
+  `emailRedirectTo = origin + /auth/confirm`, uniform response — no email enumeration).
+- `/auth/confirm`: handles both PKCE `code` exchange and `token_hash` verify; open-redirect
+  guard on `next` (must start `/` and not `//`); failure → `/?auth=error`.
+- `POST /api/auth/signout`.
+- Migration `20261209150000_sign_up_session_binding.sql` (additive): `sign_up` binds the
+  profile to `auth.uid()` when non-NULL, refuses `profile_exists` for accounts that already
+  have a profile (no double starter grant), keeps the legacy auth.users-stub behavior when
+  `auth.uid()` IS NULL (seeds/tooling). Grants EXECUTE to `authenticated` only. Fixed one
+  issue found while applying: `COMMENT ON` requires a single string literal (no `||`).
+- Landing page: magic-link sign-in form + display-name step for session users without a
+  profile + sign-out/welcome states. Canvas page: picker removed; identity from `/api/me`.
+
+**Player routes (task 4)**
+- All identity inputs deleted, not just ignored: pixels POST/DELETE, claims POST, bids
+  POST, encounters check, onboarding state/check, income, signup. `user_id` no longer
+  exists as a request input anywhere (`grep` clean — only comments mention it).
+- **Decision (ticket allowed either way):** `/api/income/[id]`, `/api/onboarding/[id]`
+  (and its `check/`) were **replaced by session-scoped** `/api/income`, `/api/onboarding`,
+  `/api/onboarding/check` — claimed identity stops existing as an input, so the `[id]`
+  path parameter had no safe meaning. Public data stays public reads via the service key
+  (`districts`, `encounters` GET, claims GET, district state); identity-scoped reads and
+  all mutations go through the user token.
+- `/api/profiles` (public, leaked every profile id incl. admins) **removed**; replaced by
+  admin-gated `/api/admin/profiles`.
+
+**Admin (task 5)**
+- audit/ledger/parameters/encounters/encounters-boss all gate via
+  `requireAdminSession(locals, isAdmin)` and pass `p_admin_id = locals.user.id` through
+  `userRpc` (**user token, per the ticket's preference** — the in-SQL `auth.uid()` binding
+  and `is_admin` re-checks are now live, defence in depth). `?actor=` gone; `/admin` page
+  gates on the session (401/403).
+
+**Tests (task 7)**
+- `src/lib/server/session.test.ts` (helpers/guards) + `src/lib/server/routes.test.ts`
+  (route golden paths with a mocked user client): 401 unauth on all 8 mutation entry
+  points; place→200 / claim→200 / bid→200 / checks→200 / signup→201; body-claimed
+  `user_id` never reaches the RPC (session wins); RPC `forbidden` → 403; admin non-admin →
+  403 without RPC, admin → 200 with `p_admin_id = session id`.
+- `vitest.config.ts`: aliased `$app/env/private` to `test/env-stubs.ts` so route modules
+  import cleanly under vitest (no SvelteKit plugin in unit tests).
+- **92 tests pass (was 61); `npm run check` 0 errors, 0 warnings.**
+
+### Live verification (local stack)
+
+- **`docs/tickets/verification/013.sql` written and run clean** after `supabase db reset`
+  (and re-run once to prove re-runnability; it cleans up after itself). Checks:
+  sign_up grants (authenticated-only), sign_up binds to `auth.uid()` + starter grant +
+  owned home base, double sign-up refused, service-key path keeps legacy stub behavior,
+  and the dormant RPC bindings exercised as `authenticated` via
+  `request.jwt.claims` + `set role`: cross-user place → `forbidden`, self place → 200,
+  reclaiming another's pixel → `not_your_pixel` (note: reclaim's ownership check reports
+  `not_your_pixel`, not `forbidden`), own reclaim → 200.
+- **Magic-link E2E end-to-end locally:** POST `/api/auth/signin` → email landed in
+  **Mailpit** (`http://127.0.0.1:55424`, web UI; JSON API at `/api/v1/messages`) → clicked
+  the verify link → `/auth/confirm` exchanged the PKCE code and set the session cookie →
+  `/api/me` authenticated → `/api/signup` created profile + home base → place/reclaim/income/
+  onboarding-check all 200 with the session cookie → unauthenticated pixel POST 401 →
+  admin params 403 as non-admin, 200 after `is_admin = true` → `/admin` 200 as admin.
+  No docker services added; Mailpit was already part of the local stack.
+- **Config changes (`supabase/config.jsonc`):** added `http://127.0.0.1:5173` and
+  `http://localhost:5173` to `auth.additional_redirect_urls`; raised
+  `auth.rate_limit.email_sent` 2 → 50 (local playtesting only; the runbook's two-account
+  tour would exhaust 2/hour).
+- **Gotcha documented in the runbook:** GoTrue v2.199's generated allowlist does not match
+  `localhost`-host links here — magic links must be requested from
+  **`http://127.0.0.1:5173`** (loopback-IP hosts are always accepted; `localhost` was
+  silently falling back to `site_url`). Playtesters should open the dev server by IP.
+- E2E fixture accounts were cleaned up afterwards; `pixel_ink_cost` restored to 1.
+
+### Docs
+- `docs/design/playtest-runbook.md`: new §1.5 "Sign in" (magic-link steps, Mailpit
+  retrieval, the 127.0.0.1-not-localhost gotcha, admin promotion SQL); tour step 1 updated.
+  PROGRESS.md untouched (manager writes entries).
+
+### Residual notes
+- Public read routes (`districts`, `claims` GET, `districts/[id]/state`, `encounters` GET)
+  still use the service key — they expose only public data; `state` attaches the wallet
+  only for the signed-in session. Worth revisiting if read policies ever tighten.
+- `sign_up` keeps its service-key stub path for seeds/tooling by design (migration comment
+  documents it).
+- Verification of tickets 002–012 scripts against a post-reset DB was not re-run; only
+  013.sql is claimed here.

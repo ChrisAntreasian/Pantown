@@ -1,19 +1,18 @@
-// GET /api/admin/audit — admin_audit_log timeline, newest first. No client
-// read policy exists on the audit log; the dashboard reads it via the service
-// role behind the server-side admin gate.
+// GET /api/admin/audit — admin_audit_log timeline, newest first. Session gate
+// (ticket 013): 401 without a session, 403 without is_admin on the SESSION
+// user — no claimed actor. No client read policy exists on the audit log; the
+// dashboard reads it via the service role behind the gate.
 
 import { json } from '@sveltejs/kit';
 import type { RequestHandler } from './$types';
 import { sbFetch } from '#lib/server/supabase';
-import { adminDenied, isAdmin, UUID_RE } from '#lib/server/admin';
+import { isAdmin } from '#lib/server/admin';
+import { requireAdminSession } from '#lib/server/session';
 import type { AuditRow } from '#lib/admin';
 
-export const GET: RequestHandler = async ({ url }) => {
-	const actor = url.searchParams.get('actor');
-	if (!actor || !UUID_RE.test(actor)) {
-		return json({ success: false, error: 'bad_request', message: 'actor required' }, { status: 400 });
-	}
-	if (!(await isAdmin(actor))) return json(adminDenied(), { status: 403 });
+export const GET: RequestHandler = async ({ url, locals }) => {
+	const session = await requireAdminSession(locals, isAdmin);
+	if ('error' in session) return session.error;
 
 	const limitRaw = Number(url.searchParams.get('limit') ?? '50');
 	const limit = Number.isSafeInteger(limitRaw) ? Math.min(Math.max(limitRaw, 1), 200) : 50;

@@ -1,21 +1,20 @@
-// GET /api/admin/ledger — read-only ledger explorer. Server-side admin gate
-// BEFORE the service-role read (the ledger has no client read policy).
+// GET /api/admin/ledger — read-only ledger explorer. Session gate (ticket
+// 013): 401/403 from the SESSION identity — no claimed actor. Server-side
+// gate BEFORE the service-role read (the ledger has no client read policy).
 // Filters: profile, fee_kind, date window, limit. Append-only table.
 
 import { json } from '@sveltejs/kit';
 import type { RequestHandler } from './$types';
 import { sbFetch } from '#lib/server/supabase';
-import { adminDenied, isAdmin, UUID_RE } from '#lib/server/admin';
+import { isAdmin, UUID_RE } from '#lib/server/admin';
+import { requireAdminSession } from '#lib/server/session';
 import type { LedgerRow } from '#lib/admin';
 
 const ISO_RE = /^\d{4}-\d{2}-\d{2}([T ]\d{2}:\d{2}(:\d{2})?(\.\d+)?(Z|[+-]\d{2}:?\d{2})?)?$/;
 
-export const GET: RequestHandler = async ({ url }) => {
-	const actor = url.searchParams.get('actor');
-	if (!actor || !UUID_RE.test(actor)) {
-		return json({ success: false, error: 'bad_request', message: 'actor required' }, { status: 400 });
-	}
-	if (!(await isAdmin(actor))) return json(adminDenied(), { status: 403 });
+export const GET: RequestHandler = async ({ url, locals }) => {
+	const session = await requireAdminSession(locals, isAdmin);
+	if ('error' in session) return session.error;
 
 	const limitRaw = Number(url.searchParams.get('limit') ?? '50');
 	const limit = Number.isSafeInteger(limitRaw) ? Math.min(Math.max(limitRaw, 1), 200) : 50;

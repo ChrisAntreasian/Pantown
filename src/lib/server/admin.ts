@@ -1,6 +1,8 @@
-// Server-only admin gate for the /api/admin routes and the /admin page load.
+// Server-only admin probe for the /api/admin routes and the /admin page load.
 // profiles.is_admin is checked server-side BEFORE any admin data leaves, and
-// the audited RPCs re-check in-SQL (defence in depth). Service key: server only.
+// the audited RPCs re-check in-SQL (defence in depth). The gate itself lives
+// in lib/server/session.ts (requireAdminSession — session-derived identity);
+// this is just the profiles read. Service key: server only.
 
 import { sbFetch } from './supabase';
 
@@ -12,14 +14,4 @@ export async function isAdmin(actorId: string | null | undefined): Promise<boole
 	const res = await sbFetch(`profiles?select=is_admin&id=eq.${actorId}&limit=1`);
 	const rows = (await res.json()) as { is_admin: boolean }[];
 	return rows.length === 1 && rows[0].is_admin === true;
-}
-
-/** Standard 403 body for gated routes (matches the RPCs' error shape). */
-export function adminDenied(body: { error?: string; message?: string } = {}) {
-	return {
-		success: false,
-		error: 'permission_denied',
-		message: 'caller is not an admin',
-		...body
-	};
 }

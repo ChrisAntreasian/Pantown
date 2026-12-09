@@ -12,9 +12,9 @@
 		taxPreview,
 		type CanvasState,
 		type CanvasRpcResult,
-		type PixelRow,
-		type ProfileInfo
+		type PixelRow
 	} from '#lib/canvas';
+	import type { MeResponse } from '../../api/me/+server';
 	import {
 		nextObjective,
 		rewardSummary,
@@ -32,7 +32,6 @@
 	} from '#lib/claims';
 
 	const POLL_MS = 4000;
-	const ACTOR_STORAGE_KEY = 'faucet_actor';
 
 	let districtId = $derived(page.params.id);
 
@@ -49,12 +48,10 @@
 		return map;
 	});
 
-	// dev actor (replaced by session auth)
-	let profiles = $state<ProfileInfo[]>([]);
-	let actorId = $state<string | null>(null);
-	let actorName = $derived(
-		profiles.find((p) => p.id === actorId)?.display_name ?? 'select a player'
-	);
+	// Session identity (ticket 013): from /api/me — no picker, no localStorage.
+	let me = $state<MeResponse | null>(null);
+	let actorId = $derived(me?.profile?.id ?? null);
+	let actorName = $derived(me?.profile?.display_name ?? null);
 
 	// home base & onboarding
 	let onboarding = $state<OnboardingState | null>(null);
@@ -110,12 +107,8 @@
 	);
 
 	onMount(() => {
-		const stored = localStorage.getItem(ACTOR_STORAGE_KEY);
-		if (stored) actorId = stored;
-
-		void loadProfiles();
+		void loadMe();
 		void refresh();
-		void loadOnboarding();
 		pollTimer = setInterval(() => void poll(), POLL_MS);
 
 		return () => {
@@ -124,19 +117,19 @@
 		};
 	});
 
-	async function loadProfiles() {
+	async function loadMe() {
 		try {
-			const res = await fetch('/api/profiles');
-			if (res.ok) profiles = await res.json();
+			const res = await fetch('/api/me');
+			me = res.ok ? ((await res.json()) as MeResponse) : null;
+			if (me?.authenticated && me.profile) void loadOnboarding();
 		} catch {
-			// picker is best-effort; state still loads
+			me = null;
 		}
 	}
 
 	async function refresh() {
 		try {
-			const user = actorId ? `?user=${encodeURIComponent(actorId)}` : '';
-			const res = await fetch(`/api/districts/${districtId}/state${user}`);
+			const res = await fetch(`/api/districts/${districtId}/state`);
 			if (!res.ok) throw new Error(`state load failed (${res.status})`);
 			const next = (await res.json()) as CanvasState;
 			canvasState = next;
@@ -166,17 +159,6 @@
 		}
 	}
 
-	function selectActor(id: string) {
-		actorId = id || null;
-		if (actorId) localStorage.setItem(ACTOR_STORAGE_KEY, actorId);
-		else localStorage.removeItem(ACTOR_STORAGE_KEY);
-		pending = null;
-		onboarding = null;
-		bidAmount = '';
-		void refresh();
-		void loadOnboarding();
-	}
-
 	async function loadClaims() {
 		try {
 			const res = await fetch(`/api/districts/${districtId}/claims`);
@@ -195,7 +177,7 @@
 			const res = await fetch(`/api/districts/${districtId}/claims`, {
 				method: 'POST',
 				headers: { 'content-type': 'application/json' },
-				body: JSON.stringify({ user_id: actorId })
+				body: '{}'
 			});
 			const result = (await res.json()) as ClaimRpcResult;
 			if (result.success) {
@@ -238,7 +220,7 @@
 			const res = await fetch(`/api/auctions/${liveAuction.auction_id}/bids`, {
 				method: 'POST',
 				headers: { 'content-type': 'application/json' },
-				body: JSON.stringify({ user_id: actorId, amount })
+				body: JSON.stringify({ amount })
 			});
 			const result = (await res.json()) as BidRpcResult;
 			if (result.success) {
@@ -264,7 +246,7 @@
 	async function loadOnboarding() {
 		if (!actorId) return;
 		try {
-			const res = await fetch(`/api/onboarding/${encodeURIComponent(actorId)}`);
+			const res = await fetch('/api/onboarding');
 			if (res.ok) onboarding = (await res.json()) as OnboardingState;
 		} catch {
 			// onboarding panel is best-effort; canvas still works
@@ -275,7 +257,7 @@
 	async function checkObjectives() {
 		if (!actorId) return;
 		try {
-			const res = await fetch(`/api/onboarding/${encodeURIComponent(actorId)}/check`, {
+			const res = await fetch('/api/onboarding/check', {
 				method: 'POST'
 			});
 			const result = (await res.json()) as CheckObjectivesResult;
@@ -318,8 +300,9 @@
 	let pendingIsOthers = $derived(Boolean(pendingPixel && pendingPixel.owner_profile_id !== actorId));
 	let pendingOwnerName = $derived(
 		pendingPixel
-			? (profiles.find((p) => p.id === pendingPixel.owner_profile_id)?.display_name ??
-				'another player')
+			? (pendingPixel.owner_profile_id === claims?.owner_profile_id
+					? (claims?.owner_name ?? 'another player')
+					: 'another player')
 			: null
 	);
 
@@ -331,7 +314,6 @@
 				method: 'POST',
 				headers: { 'content-type': 'application/json' },
 				body: JSON.stringify({
-					user_id: actorId,
 					x: pending.x,
 					y: pending.y,
 					color_hex: selectedColor
@@ -364,7 +346,7 @@
 			const res = await fetch(`/api/districts/${districtId}/pixels`, {
 				method: 'DELETE',
 				headers: { 'content-type': 'application/json' },
-				body: JSON.stringify({ user_id: actorId, x: pending.x, y: pending.y })
+				body: JSON.stringify({ x: pending.x, y: pending.y })
 			});
 			const result = (await res.json()) as CanvasRpcResult;
 			if (result.success) {
@@ -406,22 +388,13 @@
 
 	{#if canvasState}
 		<div class="statusbar">
-			<label>
-				playing as
-				<select value={actorId ?? ''} onchange={(e) => selectActor((e.currentTarget as HTMLSelectElement).value)}>
-					<option value="">— select —</option>
-					{#each profiles as profile (profile.id)}
-						<option value={profile.id}>{profile.display_name}</option>
-					{/each}
-				</select>
-			</label>
 			<span class="wallet">
-				{#if canvasState.wallet}
+				{#if actorName && canvasState.wallet}
 					<strong>{actorName}</strong> · ink {canvasState.wallet.ink} · tokens {canvasState.wallet.tokens}
-				{:else if actorId}
+				{:else if actorName}
 					<strong>{actorName}</strong> · no wallet
 				{:else}
-					pick a player to see your wallet
+					<a href="/">sign in from the city page</a> to paint
 				{/if}
 			</span>
 		</div>
@@ -474,7 +447,7 @@
 		{#if claims?.owner_profile_id}
 			<p class="banner owner-badge" role="status">
 				🏷 owned by <strong>{districtOwnerName ?? 'a player'}</strong>
-				{#if claims.owner_profile_id === actorId} — that’s you{:else if !actorId}(pick a player to claim it yourself){/if}
+				{#if claims.owner_profile_id === actorId} — that’s you{/if}
 			</p>
 		{:else if liveAuction}
 			<section class="claimsbar auction" aria-label="district auction">
@@ -509,7 +482,7 @@
 						</button>
 					</div>
 				{:else if !actorId}
-					<p class="muted">pick a player to bid</p>
+					<p class="muted">sign in from the city page to bid</p>
 				{/if}
 			</section>
 		{:else if livePending}
@@ -549,7 +522,7 @@
 						{claimBusy ? 'claiming…' : 'Claim this district'}
 					</button>
 				{:else}
-					<span class="muted">pick a player to claim it</span>
+					<span class="muted">sign in from the city page to claim it</span>
 				{/if}
 			</p>
 		{/if}
@@ -660,21 +633,8 @@
 		font-size: 0.875rem;
 	}
 
-	.statusbar label {
-		display: flex;
-		align-items: center;
-		gap: 0.4rem;
-		opacity: 0.85;
-	}
-
-	select {
-		background: #1e1e1e;
-		color: #eee;
-		border: 1px solid #555;
-		border-radius: 0.375rem;
-		padding: 0.35rem 0.5rem;
-		font-size: 1rem; /* prevents iOS zoom-on-focus */
-		min-height: 2.25rem; /* touch target */
+	.statusbar a {
+		color: #9ecbff;
 	}
 
 	.wallet strong {

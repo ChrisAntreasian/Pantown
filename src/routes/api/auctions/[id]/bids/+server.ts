@@ -1,28 +1,32 @@
-// POST /api/auctions/[id]/bids — place_bid RPC with the dev actor in the body:
-// validates reserve/high-bid, escrows, refunds the outbid bidder, anti-snipe.
-// All integer tokens; the RPC is the only authority.
+// POST /api/auctions/[id]/bids  { amount } -> place_bid with the SESSION user
+// (ticket 013: no user_id in the body; the RPC runs with the user's access
+// token — reserve/high-bid validation, escrow, refunds, anti-snipe, and the
+// auth.uid() binding check all stay in SQL as the authority).
 
 import { json } from '@sveltejs/kit';
 import type { RequestHandler } from './$types';
-import { sbRpc } from '#lib/server/supabase';
+import { requireSession, userRpc } from '#lib/server/session';
 import type { BidRpcResult } from '#lib/claims';
 
-const UUID_RE = /^[0-9a-f-]{36}$/i;
+export const POST: RequestHandler = async ({ params, request, locals }) => {
+	const session = requireSession(locals);
+	if ('error' in session) return session.error;
 
-export const POST: RequestHandler = async ({ params, request }) => {
-	const body = (await request.json().catch(() => null)) as
-		| { user_id?: string; amount?: unknown }
-		| null;
-	if (!body?.user_id || !UUID_RE.test(body.user_id)) {
-		return json({ success: false, error: 'profile_not_found', message: 'user_id required' }, { status: 400 });
+	const body = (await request.json().catch(() => null)) as { amount?: unknown } | null;
+	if (!body || !Number.isInteger(body.amount)) {
+		return json(
+			{ success: false, error: 'invalid_amount', message: 'amount must be an integer' },
+			{ status: 400 }
+		);
 	}
-	if (!Number.isInteger(body.amount)) {
-		return json({ success: false, error: 'invalid_amount', message: 'amount must be an integer' }, { status: 400 });
-	}
-	const result = await sbRpc<BidRpcResult>('place_bid', {
-		p_user_id: body.user_id,
+
+	const called = await userRpc<BidRpcResult>(session.client, 'place_bid', {
+		p_user_id: session.user.id,
 		p_auction_id: params.id,
 		p_amount: body.amount as number
 	});
+	if ('error' in called) return called.error;
+
+	const result = called.result;
 	return json(result, { status: result.success ? 200 : 409 });
 };
