@@ -194,10 +194,11 @@ begin
 end;
 $$;
 
--- Rates are transparent game data (same rationale as bank_parameters public
--- read): anon + authenticated may resolve them.
+-- CR fix (2026-12-11): anon revoked — the RPC also exposes the global
+-- fallback values, which are bank-side data. Session-scoped callers
+-- (authenticated) and the service role keep access for commit previews.
 revoke all on function public.district_rates(uuid) from public;
-grant execute on function public.district_rates(uuid) to anon, authenticated, service_role;
+grant execute on function public.district_rates(uuid) to authenticated, service_role;
 
 -- ---------------------------------------------------------------------------
 -- compute_tax(amount, kind, district_id) — ticket 021 overload.
@@ -329,6 +330,7 @@ begin
     from public.pixels
    where district_id = p_district_id and owner_profile_id = p_user_id;
 
+  -- Overlapping tiers resolve to the highest applicable discount.
   select max((tier ->> 'discount_pct')::integer) into v_disc_pct
     from jsonb_array_elements(coalesce(v_district.volume_discount -> 'tiers', '[]'::jsonb)) as tier
    where (tier ->> 'at_least')::bigint <= v_placed;

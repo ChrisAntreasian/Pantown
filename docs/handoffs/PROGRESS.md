@@ -215,7 +215,6 @@ for unclaimed profiles); authError banner moved to page level. Gates: `npm run c
 0 errors, `npm test` 95/95, dev smoke test renders the new shell (200). Drawer/map
 tickets (017/018/020) untouched.
 
-<<<<<<< HEAD
 ## 2026-12-11 — Ticket 017: reusable tooltip component (done)
 
 Worker on `.worktrees/ticket-017`, branch `ticket/017-tooltip`, PR against
@@ -230,7 +229,7 @@ and `choosePlacement`; 10 new unit tests. Note: ticket 016's global tokens are
 NOT on main (branch unmerged), so the tooltip uses prefixed local styles.
 Gates: `npm run check` 0 errors, `npm test` 105/105. No canvas wiring (018
 owns that surface).
-=======
+
 ## 2026-12-11 — Ticket 021: district economics + bank panel (done)
 
 Worker on `.worktrees/ticket-021`, branch `ticket/021-district-economics`,
@@ -253,4 +252,3 @@ colour picker (free hex, native picker, swatch, palette quick-picks). Gates:
 `npm run check` 0 errors, `npm test` 111/111 (12 new), `supabase db reset`
 clean + SQL smoke tests green (found/fixed two bugs mid-ticket: tiers jsonb
 path, GROUP BY in income summary).
->>>>>>> 6470fa6 (docs(021): ticket report (done) + progress log)
