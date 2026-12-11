@@ -27,7 +27,11 @@
 		/** Whether the bubble is currently visible (bindable). */
 		open = $bindable(false),
 		/** Fires whenever the pinned flag flips — parents use this for highlight reactions. */
-		onpinned
+		onpinned,
+		/** Let clicks land inside the bubble (ticket 018: the pinned pixel tooltip
+		 * carries a home-district link). Off by default — bubbles are inert
+		 * annotations; only opt in when the content is interactive. */
+		interactive = false
 	}: {
 		children?: Snippet;
 		content: Snippet;
@@ -35,6 +39,7 @@
 		mode?: 'hover' | 'click';
 		open?: boolean;
 		onpinned?: (pinned: boolean) => void;
+		interactive?: boolean;
 	} = $props();
 
 	let wrapEl = $state<HTMLSpanElement | null>(null);
@@ -149,7 +154,12 @@
 		{/if}
 	</span>
 	{#if open}
-		<span class="tooltip-bubble tooltip-{side}" id={uid} role="tooltip">
+		<span
+			class="tooltip-bubble tooltip-{side}"
+			class:tooltip-interactive={interactive}
+			id={uid}
+			role="tooltip"
+		>
 			{@render content()}
 		</span>
 	{/if}
@@ -199,6 +209,13 @@
 		text-align: start;
 		white-space: normal;
 		pointer-events: none;
+	}
+
+	/* Opt-in (ticket 018): interactive bubbles receive clicks so embedded
+	   links/buttons work. The outside-pointerdown guard already treats the
+	   whole wrap (bubble included) as "inside", so this stays dismissal-safe. */
+	.tooltip-interactive {
+		pointer-events: auto;
 	}
 
 	.tooltip-top {

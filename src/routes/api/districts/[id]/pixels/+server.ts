@@ -1,5 +1,11 @@
+// GET    /api/districts/[id]/pixels -> public pixel rows (plane lazy loading)
 // POST /api/districts/[id]/pixels   { x, y, color_hex } -> place_pixel
 // DELETE /api/districts/[id]/pixels { x, y }            -> reclaim_pixel
+//
+// GET is the plane's lazy pixel stream (ticket 018): rows carry the owner id
+// so the client can draw click tooltips + owner perimeter outlines. Public
+// world data; the client never POSTs/DELETEs through this route without a
+// session (below).
 //
 // Thin HTTP shell over the SECURITY DEFINER RPCs — no business logic here, no
 // direct table writes (AGENTS.md: all mutation via server-side functions).
@@ -11,7 +17,21 @@ import { json } from '@sveltejs/kit';
 import type { RequestHandler } from './$types';
 import { requireSession, userRpc } from '#lib/server/session';
 import { rpcErrorStatus } from '#lib/server/errors';
-import type { CanvasRpcResult } from '#lib/canvas';
+import { sbSelectAll } from '#lib/server/supabase';
+import { UUID_RE } from '#lib/server/uuid';
+import type { CanvasRpcResult, PixelRow } from '#lib/canvas';
+
+/** Plane lazy-load read: one district's painted cells, public fields only. */
+export const GET: RequestHandler = async ({ params }) => {
+	if (!UUID_RE.test(params.id)) {
+		return json({ error: 'invalid_id' }, { status: 400 });
+	}
+	const pixels = await sbSelectAll<PixelRow>(
+		'pixels',
+		`district_id=eq.${params.id}&select=x,y,color_hex,owner_profile_id,version&order=x,y`
+	);
+	return json({ district_id: params.id, pixels });
+};
 
 function isInt(v: unknown): v is number {
 	return typeof v === 'number' && Number.isInteger(v);
