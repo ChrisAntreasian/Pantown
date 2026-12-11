@@ -215,6 +215,7 @@ for unclaimed profiles); authError banner moved to page level. Gates: `npm run c
 0 errors, `npm test` 95/95, dev smoke test renders the new shell (200). Drawer/map
 tickets (017/018/020) untouched.
 
+<<<<<<< HEAD
 ## 2026-12-11 — Ticket 017: reusable tooltip component (done)
 
 Worker on `.worktrees/ticket-017`, branch `ticket/017-tooltip`, PR against
@@ -229,3 +230,27 @@ and `choosePlacement`; 10 new unit tests. Note: ticket 016's global tokens are
 NOT on main (branch unmerged), so the tooltip uses prefixed local styles.
 Gates: `npm run check` 0 errors, `npm test` 105/105. No canvas wiring (018
 owns that surface).
+=======
+## 2026-12-11 — Ticket 021: district economics + bank panel (done)
+
+Worker on `.worktrees/ticket-021`, branch `ticket/021-district-economics`,
+commit `6f60386` + report commit; pushed, **PR #2** against `main`. Placement
+economics are now per-district and bank-managed: migration
+`20261210120000_district_economics` adds `pixel_cost`, `reclaim_cost`,
+`place_tax_pct`, `reclaim_tax_pct`, `rent_yield_pct`, `volume_discount` (jsonb
+tiers, shape-guarded via `valid_volume_discount_shape`), NULL = inherit global
+`bank_parameters`; MVP Plaza seeded mid-tier (2 / 5/5 / 1), home bases ride the
+cheap global fallback (tokens cheap, ink expensive). `place_pixel`/
+`reclaim_pixel`/`accrue_rent`/`get_income_summary` read district rates;
+volume discount is a district rule (default off, tier by pixels held in that
+district); `compute_tax` gains a district-aware overload (2-arg intact per 012
+history). Admin: audited `admin_set_district_econ` + `admin_issue_ink`
+(arbitrary 6-hex colour, banker may issue black/white), anon EXECUTE revoked.
+App read path: `/api/districts/[id]/state` returns district-RESOLVED rates;
+cell previews follow the district (incl. reclaim fee). Bank panel gains a
+**Bank** tab: district rule editor (tier editor included) + ink issuance with
+colour picker (free hex, native picker, swatch, palette quick-picks). Gates:
+`npm run check` 0 errors, `npm test` 111/111 (12 new), `supabase db reset`
+clean + SQL smoke tests green (found/fixed two bugs mid-ticket: tiers jsonb
+path, GROUP BY in income summary).
+>>>>>>> 6470fa6 (docs(021): ticket report (done) + progress log)
