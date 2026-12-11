@@ -1,12 +1,13 @@
 <script lang="ts">
-	// City landing shell: owns the /api/me session; the join/auth surface,
-	// encounters feed, income dashboard and district list live in
-	// ./_components (ticket 015).
+	// City landing shell: owns the /api/me session; app-shell header, join/auth
+	// surface, encounters feed, income dashboard and district list live in
+	// ./_components (tickets 015–016).
 	import { onMount } from 'svelte';
 	import { page } from '$app/state';
 
 	import type { MeResponse } from './api/me/+server';
 	import AuthPanel from './_components/AuthPanel.svelte';
+	import HeaderShell from './_components/HeaderShell.svelte';
 	import DistrictList from './_components/DistrictList.svelte';
 	import EncounterFeed from './_components/EncounterFeed.svelte';
 	import IncomePanel from './_components/IncomePanel.svelte';
@@ -17,6 +18,11 @@
 	// their income dashboard.
 	let me = $state<MeResponse | null>(null);
 	let meLoading = $state(true);
+
+	// The welcome block is gone (ticket 016 / design brief §1): the join/auth
+	// surface is reachable via the header's Sign in button, and opens itself for
+	// signed-in users who still need to claim a home base.
+	let showAuth = $state(false);
 
 	// Magic-link failure banner, straight off the redirect URL. Handles both our
 	// own `?auth=` flag from /auth/confirm and GoTrue's raw `?error_code=` params
@@ -46,24 +52,40 @@
 		} finally {
 			meLoading = false;
 		}
+		if (me?.authenticated && !me.profile) showAuth = true;
 	}
 
 	function onSignedOut() {
 		me = { authenticated: false, user: null, profile: null };
+		showAuth = false;
+	}
+
+	function openAuth() {
+		showAuth = true;
+	}
+
+	async function signOut() {
+		await fetch('/api/auth/signout', { method: 'POST' });
+		onSignedOut();
 	}
 </script>
 
 <svelte:head>
-	<title>The Faucet — city of ink</title>
+	<title>Pantown — city of ink</title>
 </svelte:head>
 
-<main>
-	<h1>The Faucet</h1>
-	<p>city of ink.</p>
+<HeaderShell {me} {meLoading} onSignIn={openAuth} onSignOut={signOut} />
 
-	<section class="panel" aria-label="join">
-		<AuthPanel {me} {meLoading} {authError} onSignedOut={onSignedOut} />
-	</section>
+<main>
+	{#if authError}
+		<p class="banner error" role="alert">{authError}</p>
+	{/if}
+
+	{#if showAuth}
+		<section class="panel" aria-label="join">
+			<AuthPanel {me} {meLoading} onSignedOut={onSignedOut} />
+		</section>
+	{/if}
 
 	<section class="panel" aria-label="encounters">
 		<EncounterFeed />
@@ -86,33 +108,32 @@
 <style>
 	/* Mobile-first: base styles are the phone layout; min-width queries scale up. */
 	main {
-		min-height: 100dvh;
+		min-height: calc(100dvh - var(--header-h, 3.25rem));
 		display: flex;
 		flex-direction: column;
 		align-items: center;
 		justify-content: center;
-		gap: 0.5rem;
-		padding: 1rem;
+		gap: var(--space-1);
+		padding: var(--space-2);
 		text-align: center;
-		font-family: system-ui, -apple-system, sans-serif;
 		background: #808080; /* middle grey — the canvas base tone (concept.md §2.11) */
 		color: #fff;
 	}
 
-	h1 {
-		font-size: 2rem;
+	.banner {
 		margin: 0;
+		width: 100%;
+		max-width: 24rem;
+		text-align: left;
 	}
 
-	p {
-		font-size: 1.125rem;
-		margin: 0;
-		opacity: 0.85;
+	.banner.error {
+		font-size: 0.875rem;
+		color: #ffb3b3;
 	}
 
 	section.panel,
 	nav {
-		margin-top: 1.5rem;
 		text-align: left;
 		width: 100%;
 		max-width: 24rem;
@@ -138,32 +159,18 @@
 	}
 
 	@media (min-width: 48rem) {
-		h1 {
-			font-size: 3rem;
-		}
-
-		p {
-			font-size: 1.5rem;
-		}
-
 		/* Tablet and up: income dashboard beside the district list. */
 		main {
 			flex-direction: row;
 			flex-wrap: wrap;
 			align-items: flex-start;
 			justify-content: center;
-			gap: 2rem;
-			padding-top: 15vh;
+			gap: var(--space-4);
+			padding-top: 8vh;
 		}
 
-		h1,
-		main > p {
+		.banner {
 			width: 100%;
-		}
-
-		section.panel,
-		nav {
-			margin-top: 0.5rem;
 		}
 	}
 </style>

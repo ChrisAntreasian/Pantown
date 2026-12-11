@@ -129,7 +129,7 @@
 </script>
 
 <svelte:head>
-	<title>{feed.canvasState?.district.name ?? 'District'} — The Faucet</title>
+	<title>{feed.canvasState?.district.name ?? 'District'} — Pantown</title>
 </svelte:head>
 
 <main>

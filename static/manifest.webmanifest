@@ -1,6 +1,6 @@
 {
-	"name": "The Faucet",
-	"short_name": "Faucet",
+	"name": "Pantown",
+	"short_name": "Pantown",
 	"description": "A collaborative city-building game. City of ink — coming soon.",
 	"start_url": "/",
 	"display": "standalone",
