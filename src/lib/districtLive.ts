@@ -3,7 +3,7 @@
 // callers re-fetch truth; polling is the fallback when not SUBSCRIBED.
 
 import { createClient, type SupabaseClient } from '@supabase/supabase-js';
-import { UUID_RE } from '#lib/server/uuid';
+import { UUID_RE } from '#lib/uuid';
 import { changeBelongsToDistrict, type LiveStatus, type PixelChange } from './live';
 
 /** Minimal channel surface the manager needs — supabase-js channels adapt to

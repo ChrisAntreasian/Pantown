@@ -49,15 +49,22 @@ export async function sbSelectAllPaged<T>(
 		out.push(...rows);
 		if (rows.length < pageSize) return out; // short page — complete set
 	}
-	throw new Error(`sbSelectAll: result truncated past cap ${cap}`);
+	throw new Error(`sbSelectAllPaged: result truncated past cap ${cap}`);
 }
 
 /** SELECT with pagination past PostgREST's api.max_rows cap; throws rather
- * than serving an incomplete set silently (ticket 024 item 14). */
+ * than serving an incomplete set silently (ticket 024 item 14).
+ *
+ * Page order (CR PR #10 R5): offset pagination without a stable ORDER BY can
+ * duplicate or drop rows when writes land between pages. Callers that already
+ * set `order=` keep theirs (PostgREST requires ordered columns in the select,
+ * so the default is NOT force-appended over their choice); the rest get
+ * `id.asc` — every table walked here has an id column. */
 export async function sbSelectAll<T>(table: string, query: string, cap = 10000): Promise<T[]> {
+	const ordered = /(?:^|[&?])order=/.test(query) ? query : `${query}&order=id.asc`;
 	return sbSelectAllPaged<T>(
 		(offset, limit) =>
-			sbFetch(`${table}?${query}&limit=${limit}&offset=${offset}`, {
+			sbFetch(`${table}?${ordered}&limit=${limit}&offset=${offset}`, {
 				headers: { prefer: 'count=none' }
 			}).then((res) => res.json() as Promise<T[]>),
 		cap

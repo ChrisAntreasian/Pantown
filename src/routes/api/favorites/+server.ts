@@ -5,7 +5,7 @@
 import { json } from '@sveltejs/kit';
 import type { RequestHandler } from './$types';
 import { requireSession, userRpc } from '#lib/server/session';
-import { UUID_RE } from '#lib/server/uuid';
+import { UUID_RE } from '#lib/uuid';
 import type { FavoriteRow, FavoriteSetResult, FavoritesResponse } from '#lib/favorites';
 
 const PAGE_SIZE = 500;

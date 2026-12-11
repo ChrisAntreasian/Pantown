@@ -6,7 +6,8 @@
 
 import { json } from '@sveltejs/kit';
 import type { RequestHandler } from './$types';
-import { isAdmin, UUID_RE } from '#lib/server/admin';
+import { isAdmin } from '#lib/server/admin';
+	import { UUID_RE } from '#lib/uuid';
 import { requireAdminSession, userRpc } from '#lib/server/session';
 import { rpcErrorStatus } from '#lib/server/errors';
 import type { AdminRpcResult } from '#lib/admin';

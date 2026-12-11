@@ -1,7 +1,10 @@
 // Dependency-free PNG generator for the PWA raster icons (CR PR #10 nit 15:
 // iOS/some Android ignore SVG-only manifests). Renders the static/icon.svg
 // design (grey rounded base, dark ink drop, yellow highlight) as RGBA PNGs at
-// 192 and 512 px, supersampled 4x for smooth edges. Run: node scripts/generate-icons.mjs
+// 192 and 512 px, supersampled 4x for smooth edges. Also emits maskable
+// variants (CR PR #10 round-2 R10): full-bleed opaque background with the
+// design scaled into the central safe zone, so circle/squircle masks never
+// clip the drop. Run: node scripts/generate-icons.mjs
 import { deflateSync } from 'node:zlib';
 import { writeFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
@@ -80,7 +83,20 @@ function colorAt(x, y) {
 	return [...GREY, 255];
 }
 
-function render(size) {
+// Maskable variant: opaque full-bleed background (masks crop the edges),
+// design scaled to 62.5% about the centre so all content stays inside the
+// inner 80%-diameter safe zone.
+function maskableColorAt(x, y) {
+	const s = 0.625;
+	const dx = 32 + (x - 32) / s;
+	const dy = 32 + (y - 32) / s;
+	if (dx < 0 || dx > 64 || dy < 0 || dy > 64) return [...GREY, 255];
+	if (dist(dx, dy, 27, 38) <= 4) return [...GOLD, 255];
+	if (inDrop(dx, dy)) return [...INK, 255];
+	return [...GREY, 255];
+}
+
+function render(size, colorFn = colorAt) {
 	const ss = 4; // supersampling
 	const px = Buffer.alloc(size * size * 4);
 	for (let py = 0; py < size; py++) {
@@ -90,7 +106,7 @@ function render(size) {
 				for (let sx = 0; sx < ss; sx++) {
 					const x = ((pxx + (sx + 0.5) / ss) * 64) / size;
 					const y = ((py + (sy + 0.5) / ss) * 64) / size;
-					const [cr, cg, cb, ca] = colorAt(x, y);
+					const [cr, cg, cb, ca] = colorFn(x, y);
 					r += cr; g += cg; b += cb; a += ca;
 				}
 			}
@@ -108,4 +124,9 @@ function render(size) {
 for (const size of [192, 512]) {
 	writeFileSync(join(outDir, `icon-${size}.png`), encodePng(size, size, render(size)));
 	console.log(`wrote static/icon-${size}.png`);
+	writeFileSync(
+		join(outDir, `icon-maskable-${size}.png`),
+		encodePng(size, size, render(size, maskableColorAt))
+	);
+	console.log(`wrote static/icon-maskable-${size}.png`);
 }

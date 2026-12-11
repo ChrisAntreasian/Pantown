@@ -91,6 +91,13 @@ export async function requireAdminSession(
  * else (network, PostgREST/Postgres faults) stays 502 (ticket 024 item 12).
  * The pattern is deliberately narrow (CR PR #10 f9): a bare "token" in any
  * 502-class message must not be misread as an expired session.
+ *
+ * Round-2 R14 (recorded decision): NOT anchored to GoTrue's error-code
+ * prefixes on purpose. GoTrue's free-text messages vary by failure mode and
+ * a prefix allowlist would silently misclassify genuine expired-session
+ * failures as 502 — a stuck client that never re-auths. The residual risk (a
+ * 502-class message whose wording happens to match gets a 401) is accepted:
+ * the client treats 401 as "refresh your session", which is recoverable.
  */
 const AUTH_CLASS_RE =
 	/\bjwt\b|jwtserror|auth session|refresh[ _-]?token|otp_expired|(token|credentials|session)\b.{0,20}\b(expired|invalid|not valid)\b|\b(expired|invalid)\b.{0,20}\b(token|jwt|credentials)\b/i;

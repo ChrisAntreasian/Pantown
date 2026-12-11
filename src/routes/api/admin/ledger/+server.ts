@@ -6,7 +6,8 @@
 import { json } from '@sveltejs/kit';
 import type { RequestHandler } from './$types';
 import { sbFetch } from '#lib/server/supabase';
-import { isAdmin, UUID_RE } from '#lib/server/admin';
+import { isAdmin } from '#lib/server/admin';
+	import { UUID_RE } from '#lib/uuid';
 import { requireAdminSession } from '#lib/server/session';
 import type { LedgerRow } from '#lib/admin';
 import { ISO_RE } from '#lib/server/iso';

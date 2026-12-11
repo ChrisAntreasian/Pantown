@@ -149,8 +149,9 @@ export interface CanvasState {
 	params: CanvasParams;
 	pixels: PixelRow[];
 	wallet: WalletInfo | null;
-	/** True when a signed-in viewer's wallet RPC failed (wallet:null then
-	 * means "degraded", not "signed out") — CR PR #10 nit 17. */
+	/** True when a signed-in viewer's wallet read failed — result-level or
+	 * transport-class — so wallet:null means "degraded", not "signed out"
+	 * (CR PR #10 nit 17 + round-2 R1). */
 	walletDegraded?: boolean;
 }
 

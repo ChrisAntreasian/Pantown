@@ -6,7 +6,7 @@
 import type { RequestHandler } from './$types';
 import { sbSelectAll } from '#lib/server/supabase';
 import { renderTileSvg } from '#lib/server/tile';
-import { UUID_RE } from '#lib/server/uuid';
+import { UUID_RE } from '#lib/uuid';
 import type { DistrictInfo, PixelRow } from '#lib/canvas';
 
 export const GET: RequestHandler = async ({ params, request }) => {
@@ -26,7 +26,8 @@ export const GET: RequestHandler = async ({ params, request }) => {
 
 	const pixels = await sbSelectAll<PixelRow>(
 		'pixels',
-		`district_id=eq.${params.id}&select=x,y,color_hex`
+		// explicit order: x,y is unique per district and selected (CR PR #10 R5).
+		`district_id=eq.${params.id}&select=x,y,color_hex&order=x,y`
 	);
 
 	const etag = `"${district.pixel_version}"`;

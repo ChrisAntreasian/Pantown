@@ -11,7 +11,7 @@ import { sbFetch } from '#lib/server/supabase';
 import { isAdmin } from '#lib/server/admin';
 import { requireAdminSession, userRpc } from '#lib/server/session';
 import { rpcErrorStatus } from '#lib/server/errors';
-import { UUID_RE } from '#lib/server/uuid';
+import { UUID_RE } from '#lib/uuid';
 import type { AdminRpcResult, AdminDistrictEconRow } from '#lib/admin';
 
 /** Econ fields accepted on POST — each optional; null clears to fallback. */

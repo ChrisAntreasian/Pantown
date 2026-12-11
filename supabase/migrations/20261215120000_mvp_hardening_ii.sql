@@ -28,6 +28,16 @@
 -- ============================================================================
 
 -- ---------------------------------------------------------------------------
+-- CR PR #10 round-2 R3: per-parameter integer floor as DATA. admin_set_
+-- parameter used to hard-code which keys reject 0; now every knob carries a
+-- min_value_integer (default 0 = the old non-negative rule) and the function
+-- enforces it generically — a future strict-positive knob is a seed edit,
+-- not a code edit (banker controls stay parameters, principle 13).
+-- ---------------------------------------------------------------------------
+alter table public.bank_parameters
+  add column min_value_integer integer not null default 0;
+
+-- ---------------------------------------------------------------------------
 -- Item 5 (+1): ONE shared commission-spec validator — 010's door function,
 -- hardened (item 1) so no ::integer cast can raise. commission_progress now
 -- calls it, so the door and the engine cannot drift.
@@ -249,10 +259,10 @@ $$;
 -- double-pay, and a missing treasury row raises instead of NULL accrual.
 -- Per-window settlement math is unchanged from 20261210120000.
 -- ---------------------------------------------------------------------------
-insert into public.bank_parameters (key, description, value_type, value_integer) values
+insert into public.bank_parameters (key, description, value_type, value_integer, min_value_integer) values
   ('rent_catchup_max_windows',
-   'How many past accrual windows one accrue_rent() run walks back over when it finds unsettled gaps. Must be >= 1 — zero is rejected by admin_set_parameter (banker knob, ticket 024).',
-   'integer', 24)
+   'How many past accrual windows one accrue_rent() run walks back over when it finds unsettled gaps. Must be >= 1 — min_value_integer = 1, enforced by admin_set_parameter (banker knob, ticket 024).',
+   'integer', 24, 1)
 on conflict (key) do nothing;
 
 create or replace function public.accrue_rent()
@@ -459,6 +469,11 @@ begin
   -- Ticket 024 decision: boss-event deletes carry faucet.boss_event = 'on'
   -- (transaction-local GUC set by resolve_boss_event). They do not count as
   -- ink drawn from the home base and cannot flip the forfeit flag.
+  -- CR PR #10 round-2 R13 (recorded): custom GUCs are role-settable by design
+  -- — this flag is a CONVENTION between our own functions, not a security
+  -- boundary. Only admin-path code sets it; a client poking the GUC changes
+  -- nothing it could not already do (no forfeiture accounting is a reward
+  -- nobody can spend, and the ledger still records every delete).
   if coalesce(current_setting('faucet.boss_event', true), 'off') = 'on' then
     return old;
   end if;
@@ -503,10 +518,10 @@ grant select (id, display_name, home_district_id)
 -- `amount * price`; now the bank answers with a clean invalid_amount error.
 -- The cap is data (bank_parameters), per the banker-controls rule.
 -- ---------------------------------------------------------------------------
-insert into public.bank_parameters (key, description, value_type, value_integer) values
+insert into public.bank_parameters (key, description, value_type, value_integer, min_value_integer) values
   ('buy_ink_max_amount',
-   'Largest single buy_ink amount the bank will sell. Must be >= 1 — zero is rejected by admin_set_parameter (ticket 024 overflow guard; the amount*price product is additionally int4-guarded).',
-   'integer', 1000000)
+   'Largest single buy_ink amount the bank will sell. Must be >= 1 — min_value_integer = 1, enforced by admin_set_parameter (ticket 024 overflow guard; the amount*price product is additionally int4-guarded).',
+   'integer', 1000000, 1)
 on conflict (key) do nothing;
 
 create or replace function public.buy_ink(
@@ -1059,10 +1074,12 @@ $$;
 
 
 -- ---------------------------------------------------------------------------
--- CR PR #10 f8: admin_set_parameter recreated (005 body unchanged) to reject
--- 0 for the ticket-024 knobs — 0 would make accrue_rent raise every sweep or
--- reject all buys. Banker controls stay parameters; these two simply must be
--- >= 1 (stated in their descriptions too). Same signature, so grants carry.
+-- CR PR #10 f8 + round-2 R3/R8: admin_set_parameter recreated. (The function
+-- ORIGINATES in 003, 20261209120200_bank_wallet_functions.sql — not 005 —
+-- and the body DOES change here.) 0 would make accrue_rent raise every sweep
+-- or reject all buys, so the two ticket-024 knobs must be >= 1 — enforced
+-- generically via the new min_value_integer column (R3), not a hard-coded key
+-- list. Same signature, so grants carry.
 -- ---------------------------------------------------------------------------
 create or replace function public.admin_set_parameter(
   p_admin_id uuid,
@@ -1099,14 +1116,6 @@ begin
       'error', 'invalid_value', 'message', 'value must be a non-negative integer');
   end if;
 
-  -- CR PR #10 f8: the 024 knobs are consumed as strict positives; 0 is a
-  -- configuration fault, not an "off" switch.
-  if p_value = 0 and p_key in ('rent_catchup_max_windows', 'buy_ink_max_amount') then
-    return jsonb_build_object('success', false,
-      'error', 'invalid_value',
-      'message', format('parameter %s must be at least 1', p_key));
-  end if;
-
   select * into v_old from public.bank_parameters where key = p_key;
   if not found then
     return jsonb_build_object('success', false,
@@ -1116,6 +1125,17 @@ begin
     return jsonb_build_object('success', false,
       'error', 'wrong_value_type',
       'message', format('parameter % is numeric-typed; integer-only admin RPC', p_key));
+  end if;
+
+  -- CR PR #10 f8 + round-2 R3: per-knob integer floor, as data. The two 024
+  -- knobs are consumed as strict positives (0 is a configuration fault, not an
+  -- "off" switch); min_value_integer defaults to 0 for every other knob, so
+  -- the old non-negative rule is just floor = 0. Future strict-positive knobs
+  -- need a seed edit, not a code edit.
+  if p_value < v_old.min_value_integer then
+    return jsonb_build_object('success', false,
+      'error', 'invalid_value',
+      'message', format('parameter %s must be at least %s', p_key, v_old.min_value_integer));
   end if;
 
   update public.bank_parameters

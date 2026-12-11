@@ -5,11 +5,7 @@
 // this is just the profiles read. Service key: server only.
 
 import { sbFetch } from './supabase';
-import { UUID_RE } from './uuid';
-
-// Re-exported for the admin API routes; the canonical copy lives in ./uuid
-// (ticket 022: shared server-side UUID validation).
-export { UUID_RE };
+import { UUID_RE } from '#lib/uuid';
 
 /** True iff the profile exists AND is_admin is true (server-side check). */
 export async function isAdmin(actorId: string | null | undefined): Promise<boolean> {

@@ -2,8 +2,8 @@
 // threw "truncated" for a COMPLETE set of exactly `cap` rows. The walk is
 // decided by a short page, never by the cap itself.
 
-import { describe, expect, it, vi } from 'vitest';
-import { sbSelectAllPaged } from './supabase';
+import { afterEach, describe, expect, it, vi } from 'vitest';
+import { sbSelectAll, sbSelectAllPaged } from './supabase';
 
 /** Fake page source: `total` rows served in windows of `pageSize`. */
 function fakePages(total: number, pageSize = 1000) {
@@ -38,7 +38,10 @@ describe('sbSelectAllPaged', () => {
 
 	it('throws when the walk passes the cap with full pages', async () => {
 		const fetchPage = fakePages(15000);
-		await expect(sbSelectAllPaged(fetchPage, 10000)).rejects.toThrow(/truncated past cap 10000/);
+		// CR PR #10 round-2 R9: the message names the throwing function.
+		await expect(sbSelectAllPaged(fetchPage, 10000)).rejects.toThrow(
+			/sbSelectAllPaged: result truncated past cap 10000/
+		);
 	});
 
 	it('returns a set slightly over cap when a short page proves completeness', async () => {
@@ -47,5 +50,58 @@ describe('sbSelectAllPaged', () => {
 		const fetchPage = fakePages(10001);
 		const got = await sbSelectAllPaged(fetchPage, 10000);
 		expect(got).toHaveLength(10001);
+	});
+});
+
+// Wrapper URL construction (CR PR #10 round-2 R12): sbSelectAll was only ever
+// tested through its pure pager; these pin the URL/init it builds — the
+// paging params, the prefer header, and the stable default order (R5).
+describe('sbSelectAll URL construction', () => {
+	afterEach(() => vi.unstubAllGlobals());
+
+	function stubEmptyFetch() {
+		const fetchMock = vi.fn(
+			async (_input: string | URL | Request, _init?: RequestInit) =>
+				new Response('[]', { status: 200 })
+		);
+		vi.stubGlobal('fetch', fetchMock);
+		return fetchMock;
+	}
+
+	it('builds /rest/v1/<table> with limit, offset, prefer and default order=id.asc', async () => {
+		const fetchMock = stubEmptyFetch();
+		await sbSelectAll('districts', 'id=eq.d1&select=id,name');
+		expect(fetchMock).toHaveBeenCalledTimes(1);
+		const url = new URL(fetchMock.mock.calls[0]![0] as string);
+		expect(`${url.origin}${url.pathname}`).toBe('http://127.0.0.1:1/rest/v1/districts');
+		expect(url.searchParams.get('id')).toBe('eq.d1');
+		expect(url.searchParams.get('order')).toBe('id.asc'); // R5 stable page order
+		expect(url.searchParams.get('limit')).toBe('1000');
+		expect(url.searchParams.get('offset')).toBe('0');
+		const init = fetchMock.mock.calls[0]![1] as RequestInit;
+		expect((init.headers as Headers).get('prefer')).toBe('count=none');
+	});
+
+	it('keeps a caller-supplied order instead of forcing id.asc', async () => {
+		const fetchMock = stubEmptyFetch();
+		await sbSelectAll('pixels', 'district_id=eq.d1&select=x,y&order=x,y');
+		const url = new URL(fetchMock.mock.calls[0]![0] as string);
+		expect(url.searchParams.get('order')).toBe('x,y');
+	});
+
+	it('walks pages, bumping offset by pageSize until a short page', async () => {
+		// 1500-row fake source: offset 0 is a full page, offset 1000 is short.
+		const fetchMock = vi.fn(async (input: string | URL | Request) => {
+			const offset = Number(new URL(input as string).searchParams.get('offset'));
+			const rows = Array.from({ length: Math.max(0, Math.min(1000, 1500 - offset)) }, (_, i) => ({
+				id: offset + i
+			}));
+			return new Response(JSON.stringify(rows), { status: 200 });
+		});
+		vi.stubGlobal('fetch', fetchMock);
+		const got = await sbSelectAll('pixels', 'district_id=eq.d1&select=x,y&order=x,y');
+		expect(got).toHaveLength(1500);
+		expect(fetchMock).toHaveBeenCalledTimes(2);
+		expect(new URL(fetchMock.mock.calls[1]![0] as string).searchParams.get('offset')).toBe('1000');
 	});
 });

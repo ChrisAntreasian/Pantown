@@ -14,15 +14,32 @@
 	} = $props();
 </script>
 
-<!-- Cell selection is pointer-driven; the interactive surface is the
-	 CellActions panel. A non-focusable div drops the dead focus affordance
-	 (ticket 024 item 21); no role — a click-bearing div should not claim
-	 presentation semantics (CR PR #10 nit 16). -->
+<!-- CR PR #10 round-2 R4: tile selection is a required interaction, so the
+	 target keeps a keyboard path — tabindex=0 + Enter/Space activation that
+	 re-dispatches as a click at the element centre (the page's cellFromPoint
+	 math owns selection; no parallel keyboard model). role=button because the
+	 div carries click+key interactions (CR PR #10 nit 16). -->
 <div class="tilewrap">
-	<!-- svelte-ignore a11y_no_static_element_interactions -->
-	<!-- svelte-ignore a11y_click_events_have_key_events -->
-	<div class="tilebutton" {onclick}>
-		<img {src} alt="{name} canvas tile" width={size} height={size} />
+	<div
+		class="tilebutton"
+		tabindex="0"
+		role="button"
+		aria-label="{name} canvas — press Enter to select the centre cell"
+		{onclick}
+		onkeydown={(event) => {
+			if (event.key !== 'Enter' && event.key !== ' ') return;
+			event.preventDefault();
+			const rect = event.currentTarget.getBoundingClientRect();
+			event.currentTarget.dispatchEvent(
+				new MouseEvent('click', {
+					clientX: rect.left + rect.width / 2,
+					clientY: rect.top + rect.height / 2,
+					bubbles: true
+				})
+			);
+		}}
+	>
+		<img {src} alt="" width={size} height={size} />
 	</div>
 </div>
 
@@ -40,6 +57,11 @@
 		background: none;
 		touch-action: manipulation;
 		cursor: crosshair;
+	}
+
+	.tilewrap .tilebutton:focus-visible {
+		outline: 3px solid #ffd23f;
+		outline-offset: 2px;
 	}
 
 	.tilewrap img {

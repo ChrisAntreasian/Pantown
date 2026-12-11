@@ -27,7 +27,8 @@
 --      granted to authenticated only;
 --   8. (CR PR #10 fix pass) validator combined-reward ceiling, boss GUC reset,
 --      forfeit-state columns no longer publicly readable + get_onboarding is
---      SECURITY DEFINER, and admin_set_parameter rejects 0 for the 024 knobs.
+--      SECURITY DEFINER, and admin_set_parameter enforces the data-driven
+--      min_value_integer floor (0 for the 024 knobs, and generically).
 -- ============================================================================
 
 \set ON_ERROR_STOP on
@@ -401,10 +402,11 @@ reset role;
 -- ---------------------------------------------------------------------------
 do $$
 declare
-  v_p      uuid := '00000000-0000-4000-8000-000000000e24';
-  v_result jsonb;
-  v_before integer;
-  v_after  integer;
+  v_p         uuid := '00000000-0000-4000-8000-000000000e24';
+  v_result    jsonb;
+  v_before    integer;
+  v_after     integer;
+  v_old_price integer;
 begin
   -- over the banker cap (default 1,000,000):
   v_result := public.buy_ink(v_p, 2000000, 'standard');
@@ -415,12 +417,16 @@ begin
   raise notice 'OK [6a]: over-cap amount rejected cleanly';
 
   -- under the cap but overflowing amount * price in int4 (price temporarily
-  -- 100,000 -> 50,000 * 100,000 = 5e9 > 2,147,483,647):
+  -- 100,000 -> 50,000 * 100,000 = 5e9 > 2,147,483,647). CR PR #10 round-2 R7:
+  -- capture the old price and restore IT (not a hard-coded 10), so the check
+  -- stays correct if the seeded price changes.
+  select value_integer into v_old_price from public.bank_parameters
+   where key = 'ink_buy_price_tokens';
   update public.bank_parameters set value_integer = 100000
    where key = 'ink_buy_price_tokens';
   select tokens into v_before from public.wallets where profile_id = v_p;
   v_result := public.buy_ink(v_p, 50000, 'standard');
-  update public.bank_parameters set value_integer = 10
+  update public.bank_parameters set value_integer = v_old_price
    where key = 'ink_buy_price_tokens';
   if (v_result->>'success')::boolean or v_result->>'error' is distinct from 'invalid_amount' then
     raise exception 'CHECK FAILED [6b]: overflow amount accepted: %', v_result;
@@ -486,8 +492,10 @@ end;
 $$;
 
 -- ---------------------------------------------------------------------------
--- 8. CR PR #10 f8: admin_set_parameter rejects 0 for the ticket-024 knobs
---    (consumed as strict positives); other parameters keep the 005
+-- 8. CR PR #10 f8 + round-2 R3: admin_set_parameter enforces the DATA-DRIVEN
+--    min_value_integer floor — the 024 knobs (seeded at 1) reject 0, a
+--    temporarily-raised floor on another knob rejects under-floor values,
+--    and parameters at the default floor 0 keep the original 003
 --    non-negative rule.
 -- ---------------------------------------------------------------------------
 do $$
@@ -510,18 +518,43 @@ begin
     raise exception 'CHECK FAILED [8b]: zero accepted for buy_ink_max_amount: %', v_result;
   end if;
 
-  -- a non-024 knob still accepts 0 under the 005 rule
+  -- a knob at the default floor (min_value_integer = 0) still accepts 0 —
+  -- the original 003 non-negative rule is just floor = 0
   select value_integer into v_old from public.bank_parameters
    where key = 'place_tax_percent';
   v_result := public.admin_set_parameter(v_p, 'place_tax_percent', 0);
   if not (v_result->>'success')::boolean then
-    raise exception 'CHECK FAILED [8c]: non-024 knob zero rejected: %', v_result;
+    raise exception 'CHECK FAILED [8c]: knob at floor 0 rejected zero: %', v_result;
   end if;
   update public.bank_parameters set value_integer = v_old
    where key = 'place_tax_percent';
 
+  -- CR PR #10 round-2 R3: the floor is data, not a hard-coded key list — a
+  -- temporarily raised min_value_integer on ANY knob is enforced.
+  update public.bank_parameters set min_value_integer = 5
+   where key = 'place_tax_percent';
+  v_result := public.admin_set_parameter(v_p, 'place_tax_percent', 3);
+  if (v_result->>'success')::boolean
+     or v_result->>'error' is distinct from 'invalid_value' then
+    raise exception 'CHECK FAILED [8d]: under-floor value accepted: %', v_result;
+  end if;
+  v_result := public.admin_set_parameter(v_p, 'place_tax_percent', 5);
+  if not (v_result->>'success')::boolean then
+    raise exception 'CHECK FAILED [8d]: value AT the floor rejected: %', v_result;
+  end if;
+  update public.bank_parameters
+     set min_value_integer = 0, value_integer = v_old
+   where key = 'place_tax_percent';
+
+  -- the two 024 knobs really carry the seeded floor
+  if (select count(*) from public.bank_parameters
+       where min_value_integer = 1
+         and key in ('rent_catchup_max_windows', 'buy_ink_max_amount')) <> 2 then
+    raise exception 'CHECK FAILED [8e]: 024 knobs do not carry min_value_integer = 1';
+  end if;
+
   update public.profiles set is_admin = false where id = v_p;
-  raise notice 'OK [8a-c]: 024 knobs reject 0; other knobs keep the 005 rule';
+  raise notice 'OK [8a-e]: data-driven min_value_integer floor enforced; 024 knobs seeded at 1';
 end;
 $$;
 

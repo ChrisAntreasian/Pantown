@@ -13,7 +13,7 @@ import { isAdmin } from '#lib/server/admin';
 import { requireAdminSession, userRpc } from '#lib/server/session';
 import { rpcErrorStatus } from '#lib/server/errors';
 import { parseIssueColor } from '#lib/district-econ';
-import { UUID_RE } from '#lib/server/uuid';
+import { UUID_RE } from '#lib/uuid';
 import type { AdminRpcResult } from '#lib/admin';
 
 export const POST: RequestHandler = async ({ request, locals }) => {

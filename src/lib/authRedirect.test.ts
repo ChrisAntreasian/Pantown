@@ -22,6 +22,10 @@ describe('authErrorFromParams', () => {
 		);
 	});
 
+	it('maps GoTrue bare error param to the invalid message (round-2 R11)', () => {
+		expect(authErrorFromParams(new URLSearchParams('error=access_denied'))).toContain('invalid');
+	});
+
 	it('returns null for clean or unrelated params', () => {
 		expect(authErrorFromParams(new URLSearchParams())).toBeNull();
 		expect(authErrorFromParams(new URLSearchParams('utm=x'))).toBeNull();
@@ -34,6 +38,13 @@ describe('hasAuthParams / stripAuthParams', () => {
 		expect(hasAuthParams(params)).toBe(true);
 		const qs = stripAuthParams(params);
 		expect(qs).toBe('utm=x&keep=1');
+		expect(hasAuthParams(params)).toBe(false);
+	});
+
+	it('strips GoTrue bare error param too (round-2 R11)', () => {
+		const params = new URLSearchParams('error=access_denied&utm=x');
+		expect(hasAuthParams(params)).toBe(true);
+		expect(stripAuthParams(params)).toBe('utm=x');
 		expect(hasAuthParams(params)).toBe(false);
 	});
 

@@ -8,7 +8,8 @@
 import { json } from '@sveltejs/kit';
 import type { RequestHandler } from './$types';
 import { sbFetch } from '#lib/server/supabase';
-import { isAdmin, UUID_RE } from '#lib/server/admin';
+import { isAdmin } from '#lib/server/admin';
+	import { UUID_RE } from '#lib/uuid';
 import { requireAdminSession, userRpc } from '#lib/server/session';
 import { rpcErrorStatus } from '#lib/server/errors';
 import type { AdminEncounter, AdminRpcResult } from '#lib/admin';

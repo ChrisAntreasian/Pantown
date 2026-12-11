@@ -15,7 +15,7 @@ import {
 	type GlobalEconDefaults,
 	type VolumeDiscount
 } from '#lib/district-econ';
-import { UUID_RE } from '#lib/server/uuid';
+import { UUID_RE } from '#lib/uuid';
 import type {
 	CanvasParams,
 	CanvasState,
@@ -105,10 +105,12 @@ export const GET: RequestHandler = async ({ params, locals }) => {
 		);
 		if ('result' in called && called.result.success) {
 			wallet = { ink: called.result.ink ?? 0, tokens: called.result.tokens ?? 0 };
-		} else if ('result' in called) {
-			// Ticket 024 item 11 + CR PR #10 nit 17: log the failure AND tell
-			// the client it happened, so wallet:null is never silently read as
-			// "signed out".
+		} else {
+			// Ticket 024 item 11 + CR PR #10 nit 17 + round-2 R1: log the failure
+			// AND tell the client it happened — for BOTH non-success shapes:
+			// result-level failure ({ success:false }) and transport-class error
+			// ('error' in called, incl. the 401 auth class). Either way the
+			// wallet:null means "degraded", never silently "signed out".
 			walletDegraded = true;
 			console.error(
 				`[district-state] get_wallet failed for ${user.id} (${params.id})`
