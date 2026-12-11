@@ -84,3 +84,23 @@ no secrets in verification SQL/env stubs; `SITE_URL` stays server-side.
 **Changes requested** — no blockers/majors; 8 minors + nits all into the fix pass (user rule:
 minors included). Item 3 needs a design call: the fix worker should pick the SECURITY DEFINER
 route and record it, unless Chris vetoes.
+## Verification round (fix commits `873b3ae` + `ba6f191`)
+
+Independent read-only verification of findings 1–20 against the fix pass:
+
+- **19/20 FIXED** with file:line evidence; special-attention items all confirmed
+  (combined int4 ceiling rejects {2147483647,1}; GUC reset after the whole loop;
+  `get_onboarding` SECURITY DEFINER still caller-bound, forfeit columns revoked;
+  SITE_URL prod-missing → clear 500 never Host echo; `sbSelectAll` accepts exactly-cap and
+  still throws on genuine truncation; 0-rejection scoped to the two new knobs only).
+- **Finding 7** resolved via the appended correction note in the ticket report (257 baseline /
+  5 deleted tests; ParameterTable already covers the knobs) — verification child initially
+  flagged it open because it read the committed version.
+- Fix-pass-introduced nits (4 files missing trailing newlines) fixed in `ba6f191`; verified
+  diff touches only newline markers.
+- Nothing gratuitously changed outside the finding list.
+
+Gates re-verified by manager at `ba6f191`: `npm run check` 0 errors/0 warnings,
+`npm test` 265/265 (23 files); verification SQL 27 checks ALL PASSED post-`db reset`.
+
+### Verdict: **ready to merge** (pending Chris).
