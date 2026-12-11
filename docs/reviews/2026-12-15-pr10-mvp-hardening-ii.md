@@ -178,3 +178,10 @@ Gates re-verified by manager at `b72004a`: check 0 errors, 270/270 (23 files); v
 incl. new 8d/8e floor checks ALL PASSED post-`db reset`.
 
 ### Verdict round 2: **ready to merge** (pending Chris).
+
+## Close-out (fix commit `ba17530`, at user's request)
+
+Both non-blocking observations fixed and pushed: keyboard cell navigation (roving-cursor model,
+pure `moveCell` helper + 4 tests; within-district cells are a square grid, not odd-row hex) and
+robust order append (`withDefaultOrder` pure helper + 6 tests). Gates re-verified by manager:
+check 0 errors, 280/280. **PR #10 final tip: `ba17530` — ready to merge.**
