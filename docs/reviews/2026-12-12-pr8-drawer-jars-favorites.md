@@ -87,3 +87,15 @@ RLS own-row reads, anon execute revoked, UUID-validated district ids, no XSS, no
 **Changes requested** — no blockers; 3 majors (error-vs-empty ×2, dead payload, drawer a11y) plus
 the minors must land before merge (user rule: minors fixed too). §2/§5/§6 spec conformance and
 identity/RLS/grants hygiene otherwise verified clean.
+---
+
+## Verification round (2026-12-12, post fix pass `56fea43`)
+
+Independent re-review: 19 FIXED, 1 intentional SKIP (§6 district cards — tracked in the 020
+report; a queue ticket is still worth filing), 1 PARTIAL (ink-jars newline/CRLF). New minors:
+IncomePanel error-vs-empty conflation. **Final round `97f30e7`** fixed: ink-jars route CRLF +
+trailing newline (byte-verified), IncomePanel `loadError` + retry via shared `loadJson`
+(component test skipped — repo has no component-test infra; `loadJson` failure path is covered),
+`locals.supabase!` safety comment. Accepted as-is per review: planeCache expiry, drawer Tab
+focus-trap. Gates re-verified by manager: check 0 errors, **197/197 tests**.
+**Verdict: ready to merge.**

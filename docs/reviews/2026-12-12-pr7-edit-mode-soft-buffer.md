@@ -85,3 +85,14 @@ check out.
 **Changes requested** — no blockers, but 5 majors (commit-path correctness ×3, preview accuracy,
 commit bounding) must land before merge. Fix pass dispatched; findings 1–19 all in scope
 (user rule: minors fixed too).
+---
+
+## Verification round (2026-12-12, post fix pass `e7fa99a`)
+
+Independent re-review: 18/19 findings verified FIXED; finding 5 (commit bounding) PARTIAL
+(progress only, no cap). New minors: outer-catch drop missing, silent preview catch, test-file
+newline, swatch hit-area overlap. **Final round `424206c`** fixed all of it:
+`MAX_OPS_PER_COMMIT = 500` (refuse up front, `too_many_ops` notice, buffer intact; tests for
+over-cap and at-cap), outer catch drops landed ops, preview catch console.warns, `editBuffer.test.ts`
+CRLF + trailing newline, tool-row gap widened to 1rem (hit areas touch, no overlap; 44px kept).
+Gates re-verified by manager: check 0 errors, **200/200 tests**. **Verdict: ready to merge.**
