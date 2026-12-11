@@ -17,6 +17,22 @@ export const PALETTE: readonly string[] = [
 	'f4e7ce' // cream
 ];
 
+/** Colour names for the palette — single source; tooltip helpers consume it. */
+export const PALETTE_COLOR_NAMES: Readonly<Record<string, string>> = {
+	ff2d2d: 'red',
+	ff8f1f: 'orange',
+	ffd23f: 'yellow',
+	'7ac74f': 'green',
+	'1f9e89': 'teal',
+	'2d7dd2': 'blue',
+	'7b5fe0': 'violet',
+	e84f99: 'pink',
+	'8b5a2b': 'brown',
+	a8a8a8: 'light grey',
+	'525252': 'dark grey',
+	f4e7ce: 'cream'
+};
+
 const HEX_RE = /^[0-9A-Fa-f]{6}$/;
 
 /** True if a player may place this color (well-formed hex, not black/white). */
