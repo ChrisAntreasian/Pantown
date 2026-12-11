@@ -313,3 +313,17 @@ fix passes (`e7fa99a`/`424206c`, `56fea43`/`97f30e7`; verification rounds in
 docs/reviews/2026-12-12-pr{7,8}-*.md). Post-close cleanup: both worktrees removed
 (clean), local + remote branches deleted, `git worktree prune`. Queue next: 011
 (deps updated to include 019), then 024 (hardening minors/nits).
+
+## 2026-12-14 — Ticket 011: live editing realtime (done)
+
+Worker on `.worktrees/ticket-011`, branch `ticket/011-live-editing-realtime`,
+commit `6acaea7`; pushed, **PR #9** against `main`. Supabase Realtime
+district-scoped `postgres_changes` broadcast over `pixels` (REPLICA IDENTITY
+FULL + publication membership migration), pure `src/lib/live.ts` + manager
+`src/lib/districtLive.ts` (burst coalescing, presence count, 8s watchdog →
+polling fallback), HexPlane/canvas live feed with unconditional 15s safety-net
+re-fetch, server-wins prune reconciled against ticket 019's soft buffer
+(stolen cells revert + toast). Two-client verification
+(`test/live-verification.mjs`): ~400ms latency, atomic same-cell race with
+refund, 32-commit load monotone, realtime-down fallback REST-intact. Gates:
+check 0 errors, 249/249 tests, `db reset` clean (re-verified by manager).

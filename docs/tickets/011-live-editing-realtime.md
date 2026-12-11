@@ -1,7 +1,7 @@
 ---
 id: 011
 title: Live editing (post-MVP phase 1) — realtime tile broadcast over the per-cell commit RPCs, "building together now" energy
-status: open
+status: done
 created: 2026-12-09
 depends-on: [004, 019]
 user-gated: false
@@ -57,3 +57,68 @@ conflicts still resolved atomically by the existing commit RPCs.
 ## Out of scope
 - Cursors/presence avatars (maybe later). Voice/chat. Mobile push notifications of
   activity (separate ticket). Cooldown-as-parameter pacing (bank tuning, not code).
+
+## Report — 2026-12-14
+
+**Status: done** — branch `ticket/011-live-editing-realtime` (commit `6acaea7`), PR
+[ChrisAntreasian/Pantown#9](https://github.com/ChrisAntreasian/Pantown/pull/9) against `main`.
+
+### What was built
+- **Transport** (`architecture.md` §B, Supabase Realtime — no new deps; `@supabase/supabase-js`
+  was already present). Migration `20261214120000_realtime_pixels.sql`: `pixels` →
+  `REPLICA IDENTITY FULL` (DELETE events carry the old row) + idempotent
+  `supabase_realtime` publication membership. Applied via `npx supabase db reset`; verified
+  in `psql` (publication member, `relreplident = f`).
+- **`src/lib/live.ts`** (pure): district filter, live-status model (`off`/`connecting`/
+  `live`/`polling`), server-wins soft-buffer prune built on ticket 019's edit buffer —
+  stolen cells revert with toast wording, our own pending place survives while the cell is
+  still empty-or-ours, reclaim kept while still ours.
+- **`src/lib/districtLive.ts`**: district-scoped manager (`district:<id>` channel,
+  `postgres_changes` on `public.pixels` filtered `district_id=eq.<id>`), burst coalescing
+  (120ms), presence track → "N painters here" (task 3 — chose the lightweight count, no
+  cursors), 8s watchdog → `polling`, idempotent teardown, injectable client seam → 12 new
+  unit tests across `live.test.ts` + `districtLive.test.ts`.
+- **Clients re-fetch truth, never trust payloads**: realtime change → re-fetch
+  `/api/districts/[id]/pixels` → repaint + reconcile edit buffer. Commit RPCs from 004
+  remain the single authority; optimistic UI only (constraint honoured).
+- **UI**: HexPlane live feed per selected district + live/painters badge in edit and
+  district panels; canvas page `DistrictFeed` live layer (instant refresh; 4s ETag poll
+  keeps running underneath) + live chip in the statusbar. Env: `PUBLIC_SUPABASE_URL` /
+  `PUBLIC_SUPABASE_ANON_KEY` (public by design; anon key only) in `src/env.ts` +
+  `.env.example`.
+
+### Verification (task 5 + 6, over the wire)
+`test/live-verification.mjs` — re-runnable (picks free cells each run), 4 real signed-up
+clients + anon watcher, RPC commits against the local 554xx stack. **ALL PHASES PASSED**:
+- Two-client adjacent paint: every cell reached the watcher in **~400ms** steady state
+  (budget 2000ms).
+- Same-cell race: exactly one winner; loser ink+tax fully refunded (1992 → 1992), winner
+  charged exactly once — 004's SQL-test semantics over the wire.
+- Load: 4 painters × 8 cells = 32 concurrent commits — all succeed, each wallet delta ==
+  RPC-reported spends (no double-spend), all 32 broadcast < 2s, versions monotone
+  (fresh = 1; repaint bumps +1).
+- Fallback: realtime container stopped → subscription never reports live, REST data plane
+  stays readable; container restarted after (only `docker stop/start` on the realtime
+  container — never `supabase stop`).
+- Gates: `npm run check` 0 errors/0 warnings; `npm test` 249 tests / 21 files pass.
+
+### Findings worth keeping
+- **Silent socket death is real**: with the realtime container stopped, phoenix emitted no
+  status transition within 20s (the socket can hang without erroring). Mitigation built in:
+  HexPlane runs an **unconditional 15s safety-net re-fetch** regardless of status, and the
+  canvas page's 4s poll never stops — a dead channel degrades, never breaks (task 4).
+- **First-broadcast-after-idle quirk**: the first WAL event after an idle period or fresh
+  subscription can be dropped/delayed by the local realtime server (observed twice in
+  testing; steady-state is fine). Bounded staleness via the poll/safety-net above; noted
+  for whoever picks up global-firehose or presence-heavy work later.
+- supabase-js v2.120 ignores a `realtime.endpoint` override (RealtimeClient always gets the
+  project URL) — that's why phase 4 stops the container instead of pointing at a dead port.
+
+*(Progress-log entry intentionally not written: this worker's path containment allowed only
+the worktree + this ticket file. Manager: please add the PROGRESS.md line.)*
+
+### Flags
+- No new npm dependencies. No change to commit semantics or RLS. `supabase/config.jsonc`
+  untouched (realtime was already enabled; only publication membership was missing, which
+  the migration fixes idempotently). Dev servers: none left running; local Supabase stack
+  left up on 554xx as found.
