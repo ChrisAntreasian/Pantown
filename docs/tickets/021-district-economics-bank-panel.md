@@ -27,7 +27,7 @@ direction: tokens cheap, ink expensive. Spec: `docs/design/ui-and-map-direction.
   (home cheap / downtown expensive); rent yield district-bound; volume discount
   a district rule (default off); all edited from the bank panel; ink issuance
   gets a colour picker (any colour, not just palette).
-- Integration branch: `main`. **No git remote** — commit locally, no push/PR.
+- Integration branch: `main`. Remote exists (`origin` = github.com/ChrisAntreasian/Pantown) — push the branch and open a PR against `main`.
 
 ## Task
 1. Migration: per-district economic parameters (columns or a params table):

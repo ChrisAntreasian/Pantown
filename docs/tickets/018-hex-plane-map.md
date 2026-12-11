@@ -25,7 +25,7 @@ Authoritative spec: `docs/design/ui-and-map-direction.md` §3, §4, §7.
   viewport + one hex lookahead; LRU eviction); **server-baked PNG thumbnails** for
   home bases (§3).
 - Tooltip component from ticket 017 is available.
-- Integration branch: `main`. **No git remote** — commit locally, no push/PR.
+- Integration branch: `main`. Remote exists (`origin` = github.com/ChrisAntreasian/Pantown) — push the branch and open a PR against `main`.
 
 ## Task
 1. Define the hex coordinate system (axial recommended; document the choice) and a

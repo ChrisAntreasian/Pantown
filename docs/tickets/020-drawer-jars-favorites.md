@@ -26,7 +26,7 @@ ink-jar representation of owned ink. Spec: `docs/design/ui-and-map-direction.md`
 - Design decisions: jar fill % = **deployed / total** (decision #2); drawers
   sections top-down = Ink at Work (stub), Encounters, Favorite districts;
   districts collapsed by default; favourites = user-starred districts (§6).
-- Integration branch: `main`. **No git remote** — commit locally, no push/PR.
+- Integration branch: `main`. Remote exists (`origin` = github.com/ChrisAntreasian/Pantown) — push the branch and open a PR against `main`.
 
 ## Task
 1. Drawer component: slides in from the right, collapsible to an edge tab,

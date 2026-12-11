@@ -24,7 +24,7 @@ the existing server-authoritative path, with a cost preview before confirming.
   `src/lib/canvas.ts:26` mirrors public.compute_tax (integer floor math).
 - District-bound economics (per-district pixel cost/rent) are ticket 021;
   until then, use the existing global rates for the preview.
-- Integration branch: `main`. **No git remote** — commit locally, no push/PR.
+- Integration branch: `main`. Remote exists (`origin` = github.com/ChrisAntreasian/Pantown) — push the branch and open a PR against `main`.
 
 ## Task
 1. Add **Edit mode** to the mode machine: available only when the district is

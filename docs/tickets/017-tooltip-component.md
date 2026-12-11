@@ -1,7 +1,7 @@
 ---
 id: 017
 title: Reusable tooltip component — hover + click-to-pin, used for colours, pixels, districts
-status: open
+status: done
 created: 2026-12-10
 depends-on: []
 user-gated: false
@@ -23,7 +23,7 @@ reusable component other tickets (018 plane, 020 drawer) consume.
   `AuthPanel.svelte` for conventions).
 - Ticket 016 introduces global tokens (`src/app.css`) — if 016 has landed, use
   its tokens; if not, define tooltip-local styles that won't conflict.
-- Integration branch: `main`. **No git remote** — commit locally, no push/PR.
+- Integration branch: `main`. Remote exists (`origin` = github.com/ChrisAntreasian/Pantown) — push the branch and open a PR against `main`.
 
 ## Task
 1. Create `src/routes/_components/Tooltip.svelte` (or `src/lib` if shared
@@ -53,3 +53,34 @@ reusable component other tickets (018 plane, 020 drawer) consume.
 ## Out of scope
 - Pixel-owner thumbnails and perimeter outlines (ticket 018 — needs the plane).
 - District ownership tooltips content (ticket 018 supplies the data).
+## Report — 2026-12-11
+
+status: done — reusable `Tooltip.svelte` (hover + click-to-pin) plus pure
+`#lib/tooltip` helpers (`choosePlacement`, `formatColorTooltip`, palette
+colour-name map) with unit tests; import-ready for tickets 018/020.
+
+- Component: `src/routes/_components/Tooltip.svelte` (runes mode, documented
+  props: `children` trigger / `content` bubble snippets, `placement`
+  `top|bottom|left|right|auto`, `mode` `hover`|`click`, bindable `open`,
+  `onpinned` callback for parent highlight reactions). Pinned bubbles close on
+  outside pointerdown and Escape; trigger is keyboard-operable (Enter/Space),
+  bubble is `role="tooltip"` linked via `aria-describedby`.
+- Helpers: `src/lib/tooltip.ts` — `formatColorTooltip` renders `#rrggbb — name`
+  for the 12 palette colours (bare hex otherwise) with a documented
+  `properties` slot for §9 colour-property text; `choosePlacement` resolves
+  `auto` placement from viewport space.
+- Tests: `src/lib/tooltip.test.ts` (10 tests, incl. name map ≡ `PALETTE`).
+- Gates: `npm run check` → 0 errors, 0 warnings; `npm test` → 9 files, 105/105
+  passed (was 95 before this ticket).
+
+Unexpected items:
+- Ticket 016 has NOT landed on `main` (branch `ticket/016-pantown-header` is
+  unmerged, local-only per its report), so no global tokens exist here —
+  tooltip uses prefixed local styles that won't collide. If 016 merges later,
+  tokens can be adopted in a cleanup pass.
+- Design §7 says pixel tooltips are click-only; the `mode="click"` prop covers
+  that for ticket 018 while the default `hover` mode serves jars/districts.
+- No demo usage wired (per ticket); 018 can import the component from
+  `src/routes/_components/` or the helpers from `#lib/tooltip`.
+
+Commits: `e967c5c` (code), docs commit follows (ticket report + progress log).
