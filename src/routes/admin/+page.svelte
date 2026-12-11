@@ -17,7 +17,7 @@
 </script>
 
 <svelte:head>
-	<title>Admin — The Faucet</title>
+	<title>Admin — Pantown</title>
 </svelte:head>
 
 <main>

@@ -9,15 +9,16 @@
 	let {
 		me,
 		meLoading,
-		/** URL-reported sign-in failure (page derives it from ?auth=error). */
-		authError,
 		onSignedOut
 	}: {
 		me: MeResponse | null;
 		meLoading: boolean;
-		authError: string | null;
 		onSignedOut: () => void;
 	} = $props();
+
+	// Note: the URL-derived authError banner is rendered by the page (ticket
+	// 016), not here — the panel may be hidden behind the header's Sign in
+	// button when a failed link lands.
 
 	let signInEmail = $state('');
 	let signInBusy = $state(false);
@@ -136,9 +137,6 @@
 	<h2>Welcome, {me.profile.display_name}</h2>
 	<p class="muted">Signed in as {me.user?.email}.</p>
 	<button type="button" class="signout" onclick={() => void signOut()}>sign out</button>
-{/if}
-{#if authError}
-	<p class="signup-error" role="alert">{authError}</p>
 {/if}
 {#if linkError}
 	<p class="signup-error" role="alert">{linkError}</p>
