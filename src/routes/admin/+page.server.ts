@@ -16,5 +16,6 @@ export const load: PageServerLoad = async ({ locals }) => {
 	if (!(await isAdmin(user.id))) {
 		throw error(403, 'Not an admin — this dashboard is gated server-side.');
 	}
-	return { adminId: user.id, adminEmail: user.email };
+	// Ticket 024 item 22: this load is a GATE ONLY — it returned data the page
+	// never read (the dashboard fetches its own data client-side).
 };

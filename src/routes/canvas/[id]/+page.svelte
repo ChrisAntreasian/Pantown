@@ -312,6 +312,9 @@
 		padding: 0.6rem 0.75rem;
 		border-radius: 0.5rem;
 		font-size: 0.9rem;
+		/* Ticket 024 item 22: multi-objective reward banners join with '\n' —
+		   actually render the line breaks. */
+		white-space: pre-line;
 	}
 
 	.banner.error {

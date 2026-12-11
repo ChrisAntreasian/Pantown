@@ -1,7 +1,15 @@
 {
 	"name": "Pantown",
 	"short_name": "Pantown",
-	"description": "A collaborative city-building game. City of ink — coming soon.",
+	"description": "A collaborative city of ink: own color, paint districts, earn rent, face scheduled encounters.",
+	"icons": [
+		{
+			"src": "/icon.svg",
+			"sizes": "any",
+			"type": "image/svg+xml",
+			"purpose": "any"
+		}
+	],
 	"start_url": "/",
 	"display": "standalone",
 	"background_color": "#808080",

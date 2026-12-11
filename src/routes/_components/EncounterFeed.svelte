@@ -9,6 +9,7 @@
 		type EncounterFeedItem
 	} from '#lib/encounters';
 	import BossBanner from './BossBanner.svelte';
+	import { loadJson } from '#lib/loadJson';
 
 	let {
 		/** Sections stay idle until the drawer has been opened once. */
@@ -18,16 +19,22 @@
 	} = $props();
 
 	let encounters = $state<EncounterFeedItem[]>([]);
+	// Ticket 024 item 16: load failure is its own state — never conflate it
+	// with "calendar empty" (loadJson resolves undefined on any failure).
+	let loadError = $state(false);
 	let checkingId = $state<string | null>(null);
 	let checkFeedback = $state<Record<string, string | null>>({});
 
-	function loadEncounters() {
-		void fetch('/api/encounters')
-			.then((r) => (r.ok ? r.json() : null))
-			.then((data) => {
-				encounters = data && data.success ? (data.encounters ?? []) : [];
-			})
-			.catch(() => {});
+	async function loadEncounters() {
+		loadError = false;
+		const data = await loadJson<{ success?: boolean; encounters?: EncounterFeedItem[] }>(
+			'/api/encounters'
+		);
+		if (data === undefined) {
+			loadError = true;
+			return;
+		}
+		encounters = data.encounters ?? [];
 	}
 
 	async function checkEncounter(id: string) {
@@ -40,7 +47,7 @@
 			checkFeedback[id] =
 				describeCheckResult(result) ??
 				(result.success ? null : (result.message ?? 'Check failed — try again.'));
-			if (result.success) loadEncounters(); // state/progress may have changed
+			if (result.success) void loadEncounters(); // state/progress may have changed
 		} catch {
 			checkFeedback[id] = 'Network error — try again.';
 		} finally {
@@ -52,12 +59,15 @@
 	// drawer keeps this section idle until first open (CR PR #8).
 	$effect(() => {
 		if (!active) return;
-		loadEncounters();
+		void loadEncounters();
 	});
 </script>
 
 <h2>Encounters</h2>
-{#if encounters.length === 0}
+{#if loadError}
+	<p class="enc-feedback" role="alert">couldn't load the calendar —</p>
+	<button type="button" class="enc-retry" onclick={() => void loadEncounters()}>retry</button>
+{:else if encounters.length === 0}
 	<p class="muted">nothing on the calendar yet</p>
 {:else}
 	<ul class="enc-list">
@@ -208,6 +218,18 @@
 	.enc-check:disabled {
 		opacity: 0.5;
 		cursor: default;
+	}
+
+	.enc-retry {
+		margin-top: 0.4rem;
+		font: inherit;
+		padding: 0.3rem 0.7rem;
+		min-height: 2.25rem;
+		border-radius: 0.375rem;
+		border: 1px solid rgba(255, 255, 255, 0.3);
+		background: transparent;
+		color: inherit;
+		cursor: pointer;
 	}
 
 	.enc-feedback {

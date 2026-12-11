@@ -35,7 +35,9 @@ export async function sbFetch(path: string, init: RequestInit = {}): Promise<Res
 
 /**
  * SELECT with pagination: PostgREST caps responses at api.max_rows (1000
- * locally), so walk offset/limit windows until a short page arrives.
+ * locally), so walk offset/limit windows until a short page arrives. Hitting
+ * `cap` without a short page means the set is TRUNCATED — throw rather than
+ * silently return an incomplete pixel set (ticket 024 item 14).
  */
 export async function sbSelectAll<T>(table: string, query: string, cap = 10000): Promise<T[]> {
 	const pageSize = 1000;
@@ -47,9 +49,9 @@ export async function sbSelectAll<T>(table: string, query: string, cap = 10000):
 		);
 		const rows = (await res.json()) as T[];
 		out.push(...rows);
-		if (rows.length < pageSize) break;
+		if (rows.length < pageSize) return out; // short page — complete set
 	}
-	return out;
+	throw new Error(`sbSelectAll: ${table} result truncated at cap ${cap}`);
 }
 
 /** Call a Postgres function through PostgREST (service_role). */

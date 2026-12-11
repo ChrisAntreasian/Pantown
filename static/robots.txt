@@ -1,3 +1,4 @@
-# allow crawling everything by default
+# Ticket 024 item 22: the admin dashboard is session-gated, but it should not
+# be crawlable/indexable in the first place. Everything else stays open.
 User-agent: *
-Disallow:
+Disallow: /admin

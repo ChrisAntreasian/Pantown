@@ -57,8 +57,10 @@ export class DistrictFeed {
 			this.loadError = null;
 			void this.loadClaims();
 			this.nowMs = Date.now();
-		} catch (err) {
-			this.loadError = err instanceof Error ? err.message : 'failed to load district';
+		} catch {
+			// Ticket 024 item 22: don't surface raw Error.message text in the UI
+			// (network stacks leak URLs/endpoints); the retry button re-runs this.
+			this.loadError = 'failed to load district';
 		}
 	}
 
@@ -92,7 +94,26 @@ export class DistrictFeed {
 	 * live layer; returns the teardown fn. */
 	start(): () => void {
 		void this.refresh();
-		this.timer = setInterval(() => void this.poll(), POLL_MS);
+		const startTimer = () => {
+			if (this.timer === null) this.timer = setInterval(() => void this.poll(), POLL_MS);
+		};
+		const stopTimer = () => {
+			if (this.timer !== null) clearInterval(this.timer);
+			this.timer = null;
+		};
+		startTimer();
+		// Ticket 024 item 18: pause the poll loop while the tab is hidden —
+		// background tabs shouldn't keep hitting the server — and catch up
+		// immediately when it comes back.
+		const onVisibility = () => {
+			if (document.visibilityState === 'hidden') {
+				stopTimer();
+			} else {
+				startTimer();
+				void this.poll();
+			}
+		};
+		document.addEventListener('visibilitychange', onVisibility);
 		const live = new DistrictLive({
 			districtId: this.getDistrictId(),
 			url: PUBLIC_SUPABASE_URL,
@@ -103,7 +124,8 @@ export class DistrictFeed {
 		});
 		const stopLive = live.start();
 		return () => {
-			if (this.timer) clearInterval(this.timer);
+			stopTimer();
+			document.removeEventListener('visibilitychange', onVisibility);
 			stopLive();
 		};
 	}

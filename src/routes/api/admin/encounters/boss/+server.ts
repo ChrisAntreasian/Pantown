@@ -10,8 +10,8 @@ import { isAdmin, UUID_RE } from '#lib/server/admin';
 import { requireAdminSession, userRpc } from '#lib/server/session';
 import { rpcErrorStatus } from '#lib/server/errors';
 import type { AdminRpcResult } from '#lib/admin';
+import { ISO_RE } from '#lib/server/iso';
 
-const ISO_RE = /^\d{4}-\d{2}-\d{2}([T ]\d{2}:\d{2}(:\d{2})?(\.\d+)?(Z|[+-]\d{2}:?\d{2})?)?$/;
 
 export const POST: RequestHandler = async ({ request, locals }) => {
 	const session = await requireAdminSession(locals, isAdmin);

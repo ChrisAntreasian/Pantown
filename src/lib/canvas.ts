@@ -37,11 +37,6 @@ export const PALETTE_COLOR_NAMES: Readonly<Record<string, string>> = {
 
 const HEX_RE = /^[0-9A-Fa-f]{6}$/;
 
-/** True if a player may place this color (well-formed hex, not black/white). */
-export function isPlayerColor(hex: string): boolean {
-	return HEX_RE.test(hex) && !['000000', 'ffffff'].includes(hex.toLowerCase());
-}
-
 /**
  * Advisory place/reclaim tax preview — mirrors public.compute_tax:
  * integer floor division of cost * percent / 100. Never negative.
@@ -163,25 +158,6 @@ export interface ProfileInfo {
 	display_name: string;
 }
 
-/** Advisory rent estimate — mirrors the server's integer math:
- * floor(value * yield * 1440 / (interval * 100)) tokens/day. Display math only. */
-export function rentEstimatePerDay(
-	deployedValue: number,
-	yieldPercent: number,
-	intervalMinutes: number
-): number {
-	if (
-		!Number.isInteger(deployedValue) ||
-		!Number.isInteger(yieldPercent) ||
-		!Number.isInteger(intervalMinutes)
-	) {
-		throw new Error('rentEstimatePerDay: integer math only');
-	}
-	if (deployedValue < 0 || yieldPercent < 0 || intervalMinutes <= 0) {
-		throw new Error('rentEstimatePerDay: invalid inputs');
-	}
-	return Math.floor((deployedValue * yieldPercent * 1440) / (intervalMinutes * 100));
-}
 
 /** One recent rent ledger entry, as returned by get_income_summary. */
 export interface RentEntry {

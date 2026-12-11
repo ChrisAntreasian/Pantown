@@ -7,6 +7,7 @@
 	import {
 		bossPreviewLines,
 		commissionSpecFromForm,
+		parseIntegerParam,
 		type AdminEncounter,
 		type AdminRpcResult,
 		type BossForm,
@@ -63,7 +64,6 @@
 
 	function addZone() {
 		cf.zones.push({ zone: 'anywhere', color: 'ffd23f', minCells: 5 });
-		cf.zones = cf.zones;
 	}
 
 	async function scheduleCommission() {
@@ -226,7 +226,6 @@
 					value={z.zone}
 					onchange={(e) => {
 						z.zone = e.currentTarget.value as typeof z.zone;
-						cf.zones = cf.zones;
 					}}
 				>
 					{#each ['nw', 'ne', 'sw', 'se', 'anywhere'] as zoneName}
@@ -240,16 +239,17 @@
 					value={z.color}
 					oninput={(e) => {
 						z.color = e.currentTarget.value;
-						cf.zones = cf.zones;
 					}}
 				/>
 				<input
 					type="text"
 					inputmode="numeric"
-					value={String(z.minCells)}
+					value={Number.isInteger(z.minCells) ? String(z.minCells) : ''}
 					oninput={(e) => {
-						z.minCells = Number(e.currentTarget.value);
-						cf.zones = cf.zones;
+						// Ticket 024 item 19: repo integer guard — empty/garbage
+						// becomes NaN (rejected by commissionSpecFromForm), never
+						// a silent 0 or a NaN serialized into the spec.
+						z.minCells = parseIntegerParam(e.currentTarget.value) ?? Number.NaN;
 					}}
 				/>
 				<button
@@ -269,8 +269,8 @@
 			<input
 				type="text"
 				inputmode="numeric"
-				value={String(cf.rewardInk)}
-				oninput={(e) => (cf.rewardInk = Number(e.currentTarget.value))}
+				value={Number.isInteger(cf.rewardInk) ? String(cf.rewardInk) : ''}
+				oninput={(e) => (cf.rewardInk = parseIntegerParam(e.currentTarget.value) ?? Number.NaN)}
 			/>
 		</label>
 		<label>
@@ -278,8 +278,8 @@
 			<input
 				type="text"
 				inputmode="numeric"
-				value={String(cf.rewardTokens)}
-				oninput={(e) => (cf.rewardTokens = Number(e.currentTarget.value))}
+				value={Number.isInteger(cf.rewardTokens) ? String(cf.rewardTokens) : ''}
+				oninput={(e) => (cf.rewardTokens = parseIntegerParam(e.currentTarget.value) ?? Number.NaN)}
 			/>
 		</label>
 		<label>

@@ -104,6 +104,13 @@ export const GET: RequestHandler = async ({ params, locals }) => {
 		);
 		if ('result' in called && called.result.success) {
 			wallet = { ink: called.result.ink ?? 0, tokens: called.result.tokens ?? 0 };
+		} else if ('result' in called) {
+			// Ticket 024 item 11: a signed-in user with a failing wallet RPC
+			// used to degrade to `wallet: null` in total silence — log it
+			// (transport failures are already logged inside userRpc).
+			console.error(
+				`[district-state] get_wallet failed for ${user.id} (${params.id})`
+			);
 		}
 	}
 

@@ -86,9 +86,19 @@ export async function requireAdminSession(
 }
 
 /**
+ * Classify a Supabase client (transport-level) error. Expired/invalid
+ * credentials are an auth problem (401 — the session is gone), everything
+ * else (network, PostgREST/Postgres faults) stays a 502 (ticket 024 item 12).
+ */
+export function rpcTransportStatus(message: string): number {
+	return /jwt|jwtserror|token|auth session/i.test(message) ? 401 : 502;
+}
+
+/**
  * Call an RPC through the user's client (their access token — so auth.uid()
  * is non-NULL and the RPC's binding check is live). Supabase client errors
- * (network/permission) map to a 502; RPC jsonb results pass through as-is.
+ * map to 401 for auth-class failures (expired session) and 502 otherwise;
+ * RPC jsonb results pass through as-is.
  */
 export async function userRpc<T>(
 	client: RpcClient,
@@ -97,11 +107,12 @@ export async function userRpc<T>(
 ): Promise<{ result: T } | { error: Response }> {
 	const { data, error } = await client.rpc(fn, args);
 	if (error) {
-		console.error(`[userRpc] ${fn} failed: ${error.message}`);
+		const status = rpcTransportStatus(error.message);
+		console.error(`[userRpc] ${fn} failed (${status}): ${error.message}`);
 		return {
 			error: Response.json(
 				{ success: false, error: 'rpc_failed', message: 'RPC call failed' },
-				{ status: 502 }
+				{ status }
 			)
 		};
 	}

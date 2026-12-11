@@ -5,6 +5,7 @@
 
 import { json } from '@sveltejs/kit';
 import type { RequestHandler } from './$types';
+import { SITE_URL } from '$app/env/private';
 
 const EMAIL_RE = /^[^@\s]+@[^@\s]+\.[^@\s]+$/;
 
@@ -26,7 +27,12 @@ export const POST: RequestHandler = async ({ request, locals }) => {
 		options: {
 			shouldCreateUser: true,
 			// Local dev + allowed origins are configured in supabase/config.jsonc.
-			emailRedirectTo: new URL('/auth/confirm', request.url).toString()
+			// Ticket 024: redirect origin comes from SITE_URL when configured —
+			// never echo the request's Host header into an emailed link.
+			emailRedirectTo: new URL(
+				'/auth/confirm',
+				SITE_URL?.trim() || request.url
+			).toString()
 		}
 	});
 	if (error) {

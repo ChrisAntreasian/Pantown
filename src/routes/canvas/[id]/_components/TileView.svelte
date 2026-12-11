@@ -14,10 +14,14 @@
 	} = $props();
 </script>
 
+<!-- Ticket 024 item 21: this was a <button> with focus styling but no
+	 keyboard action — a focus trap for keyboard users. Cell selection is
+	 pointer-driven; the interactive surface is the CellActions panel. A
+	 non-focusable div drops the dead focus affordance. -->
 <div class="tilewrap">
-	<button type="button" class="tilebutton" {onclick}>
+	<div class="tilebutton" role="presentation" {onclick}>
 		<img {src} alt="{name} canvas tile" width={size} height={size} />
-	</button>
+	</div>
 </div>
 
 <style>
@@ -34,11 +38,6 @@
 		background: none;
 		touch-action: manipulation;
 		cursor: crosshair;
-	}
-
-	.tilewrap .tilebutton:focus-visible {
-		outline: 3px solid #7f9cf5;
-		outline-offset: 2px;
 	}
 
 	.tilewrap img {

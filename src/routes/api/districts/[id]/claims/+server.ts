@@ -7,6 +7,7 @@ import { json } from '@sveltejs/kit';
 import type { RequestHandler } from './$types';
 import { sbRpc } from '#lib/server/supabase';
 import { requireSession, userRpc } from '#lib/server/session';
+import { rpcErrorStatus } from '#lib/server/errors';
 import type { ClaimRpcResult, ClaimsState } from '#lib/claims';
 
 export const GET: RequestHandler = async ({ params }) => {
@@ -30,5 +31,7 @@ export const POST: RequestHandler = async ({ params, locals }) => {
 	if ('error' in called) return called.error;
 
 	const result = called.result;
-	return json(result, { status: result.success ? 200 : 409 });
+	// RPC results carry their own error codes (ticket 024 item 13): forbidden
+	// is a 403, not a blanket 409.
+	return json(result, { status: result.success ? 200 : rpcErrorStatus(result.error) });
 };
