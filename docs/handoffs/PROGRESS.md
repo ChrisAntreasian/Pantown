@@ -214,3 +214,18 @@ right. Landing welcome block removed; AuthPanel reachable via the header (auto-o
 for unclaimed profiles); authError banner moved to page level. Gates: `npm run check`
 0 errors, `npm test` 95/95, dev smoke test renders the new shell (200). Drawer/map
 tickets (017/018/020) untouched.
+
+## 2026-12-11 — Ticket 017: reusable tooltip component (done)
+
+Worker on `.worktrees/ticket-017`, branch `ticket/017-tooltip`, PR against
+`main`. New `src/routes/_components/Tooltip.svelte` (runes mode): hover/focus
+shows the bubble, click or Enter/Space pins it until outside pointerdown or
+Escape; `mode="click"` covers the design's click-only pixel interaction (§7);
+`placement` top/bottom/left/right/auto (`auto` resolves from viewport space);
+bindable `open` + `onpinned` callback so parents can drive highlight reactions
+(ticket 018 perimeter outlines). Pure helpers in `src/lib/tooltip.ts`:
+`formatColorTooltip` (`#rrggbb — palette name`, documented §9 property slot)
+and `choosePlacement`; 10 new unit tests. Note: ticket 016's global tokens are
+NOT on main (branch unmerged), so the tooltip uses prefixed local styles.
+Gates: `npm run check` 0 errors, `npm test` 105/105. No canvas wiring (018
+owns that surface).
