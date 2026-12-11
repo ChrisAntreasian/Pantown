@@ -1,8 +1,14 @@
 // District data feed: state fetch, ETag tile polling, claims sidecar —
 // extracted from the canvas page shell (ticket 015). Route-local, no UI;
 // the pure display logic lives in #lib/canvas + #lib/claims (unit-tested).
+// Ticket 011 adds the realtime live layer on top: pixel changes broadcast
+// over Supabase Realtime trigger an immediate refresh; the ETag poll loop
+// keeps running underneath as the automatic fallback.
+import { PUBLIC_SUPABASE_ANON_KEY, PUBLIC_SUPABASE_URL } from '$app/env/public';
 import { cellKey, type CanvasState, type PixelRow } from '#lib/canvas';
 import type { ClaimsState } from '#lib/claims';
+import { DistrictLive } from '#lib/districtLive';
+import type { LiveStatus } from '#lib/live';
 
 const POLL_MS = 4000;
 
@@ -13,6 +19,10 @@ export class DistrictFeed {
 	loadError = $state<string | null>(null);
 	claims = $state<ClaimsState | null>(null);
 	busy = $state(false);
+	/** Realtime live-layer status (ticket 011): 'off'/'connecting'/'live'/'polling'. */
+	liveStatus = $state<LiveStatus>('off');
+	/** Painters present in this district (presence, including us). */
+	painterCount = $state(0);
 	/** Ticked by poll() so countdowns re-render even on 304 ticks. */
 	nowMs = $state(Date.now());
 	/** Bumped after each state load to force the <img> past its cache. */
@@ -81,12 +91,27 @@ export class DistrictFeed {
 		}
 	}
 
-	/** Kick off the first load + the poll loop; returns the teardown fn. */
+	/** Kick off the first load, the poll loop (fallback) and the realtime
+	 * live layer; returns the teardown fn. */
 	start(): () => void {
 		void this.refresh();
 		this.timer = setInterval(() => void this.poll(), POLL_MS);
+		const live = new DistrictLive({
+			districtId: this.getDistrictId(),
+			url: PUBLIC_SUPABASE_URL,
+			anonKey: PUBLIC_SUPABASE_ANON_KEY,
+			onPixelChanges: () => {
+				// A remote painter's commit landed — refresh now instead of
+				// waiting for the next poll tick.
+				void this.refresh();
+			},
+			onPresence: (n) => (this.painterCount = n),
+			onStatus: (s) => (this.liveStatus = s)
+		});
+		const stopLive = live.start();
 		return () => {
 			if (this.timer) clearInterval(this.timer);
+			stopLive();
 		};
 	}
 }

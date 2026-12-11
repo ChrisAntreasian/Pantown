@@ -5,6 +5,7 @@
 	// the server RPCs stay authoritative throughout.
 
 	import { onMount } from 'svelte';
+	import { PUBLIC_SUPABASE_ANON_KEY, PUBLIC_SUPABASE_URL } from '$app/env/public';
 	import {
 		cellKey,
 		PALETTE,
@@ -22,6 +23,8 @@
 		type CommittedLookup,
 		type EditOp
 	} from '#lib/editBuffer';
+	import { DistrictLive } from '#lib/districtLive';
+	import { describePruneLoss, pruneBufferAgainstServer, type LiveStatus } from '#lib/live';
 	import { hexCorners, pixelToAxial } from '#lib/hex';
 	import {
 		PLANE_DRAW_RADIUS,
@@ -105,14 +108,83 @@
 			const res = await fetch(`/api/districts/${encodeURIComponent(id)}/pixels`);
 			if (!res.ok) throw new Error(`pixels load failed (${res.status})`);
 			const body = (await res.json()) as { pixels: PixelRow[] };
-			pixelStore.set(id, body.pixels);
-			syncDisplay();
+			applyServerPixels(id, body.pixels);
 		} catch {
 			// best-effort: the next camera settle / mode change retries
 		} finally {
 			inFlight.delete(id);
 		}
 	}
+
+	/** Force a re-fetch (live burst / polling fallback — cache is stale by
+	 * definition here; the server rows are truth). */
+	async function reloadDistrictPixels(id: string): Promise<void> {
+		if (inFlight.has(id)) return;
+		inFlight.add(id);
+		try {
+			const res = await fetch(`/api/districts/${encodeURIComponent(id)}/pixels`);
+			if (!res.ok) throw new Error(`pixels reload failed (${res.status})`);
+			const body = (await res.json()) as { pixels: PixelRow[] };
+			applyServerPixels(id, body.pixels);
+		} catch {
+			// best-effort: the next burst / poll tick retries
+		} finally {
+			inFlight.delete(id);
+		}
+	}
+
+	/** Publish fresh server rows to the display + (in Edit mode) reconcile the
+	 * soft buffer against them — server wins, stolen cells revert with a toast
+	 * (ticket 011 task 2; the RPCs stay the commit authority). */
+	function applyServerPixels(id: string, pixels: PixelRow[]): void {
+		pixelStore.set(id, pixels);
+		syncDisplay();
+		if (id !== selectedId || mode !== 'edit' || !myId) return;
+		editCommitted = new Map(pixels.map((p) => [cellKey(p.x, p.y), p]));
+		const pruned = pruneBufferAgainstServer(ops.values(), editCommitted, myId);
+		const notice = describePruneLoss(pruned);
+		if (notice) {
+			ops = pruned.ops;
+			editNotice = notice;
+		}
+	}
+
+	// --- realtime live layer (ticket 011) ----------------------------------
+	let liveStatus = $state<LiveStatus>('off');
+	let painterCount = $state(0);
+
+	// District-scoped Supabase Realtime channel while a district is open
+	// (District or Edit mode): pixel changes trigger an immediate reload;
+	// presence drives the "painting here" count. Polling stays the fallback —
+	// whenever the feed is not SUBSCRIBED, a 4s interval re-fetches the
+	// selected district, so realtime going away degrades, never breaks.
+	$effect(() => {
+		const id = selectedId;
+		if (id === null) {
+			liveStatus = 'off';
+			painterCount = 0;
+			return;
+		}
+		const live = new DistrictLive({
+			districtId: id,
+			url: PUBLIC_SUPABASE_URL,
+			anonKey: PUBLIC_SUPABASE_ANON_KEY,
+			onPixelChanges: () => void reloadDistrictPixels(id),
+			onPresence: (n) => (painterCount = n),
+			onStatus: (s) => (liveStatus = s)
+		});
+		const stop = live.start();
+		// Safety-net re-fetch: UNCONDITIONAL and slow. Realtime normally beats
+		// it, but a socket can die silently (no status transition) — a dead
+		// channel must never leave the canvas stale (ticket 011 task 4).
+		const poll = setInterval(() => void reloadDistrictPixels(id), 15000);
+		return () => {
+			stop();
+			clearInterval(poll);
+			painterCount = 0;
+			liveStatus = 'off';
+		};
+	});
 
 	/** Viewport-driven loading: districts in the view rect (+1 hex lookahead)
 	 * stream their pixels once zoomed in; the selected district always does. */
@@ -710,7 +782,8 @@
 		// so `pinnedOpen` gating is reliable.
 		window.addEventListener('keydown', onKeydown, true);
 		void loadMeta();
-		// Polled metadata refresh — no WebSockets in MVP.
+		// Plane metadata stays polled; district pixels ride the realtime
+		// channel above (ticket 011), with polling as its fallback.
 		const poll = setInterval(() => void loadMeta(), 15000);
 		return () => {
 			ro.disconnect();
@@ -918,6 +991,16 @@
 						<strong>{selectedMeta.name} — edit</strong>
 						<span class="edit-mode-note">soft edits — nothing saved yet</span>
 					</div>
+					<div class="live-row">
+						{#if liveStatus === 'live'}
+							<span class="live-badge live">● live</span>
+						{:else if liveStatus === 'polling'}
+							<span class="live-badge polling">polling — realtime offline</span>
+						{/if}
+						{#if painterCount > 0}
+							<span class="painters">{painterCount} painting here</span>
+						{/if}
+					</div>
 
 					{#if !confirmOpen && !discardOpen}
 						<div class="tool-row" role="group" aria-label="paint tools">
@@ -1043,6 +1126,16 @@
 				<section class="district-popup" aria-label="district info">
 					<button type="button" class="popup-back" onclick={exitDistrict}>← back</button>
 					<h2>{selectedMeta.name}</h2>
+					<div class="live-row">
+						{#if liveStatus === 'live'}
+							<span class="live-badge live">● live</span>
+						{:else if liveStatus === 'polling'}
+							<span class="live-badge polling">polling — realtime offline</span>
+						{/if}
+						{#if painterCount > 0}
+							<span class="painters">{painterCount} painting here</span>
+						{/if}
+					</div>
 					<dl>
 						<div>
 							<dt>owner</dt>
@@ -1327,6 +1420,36 @@
 		text-transform: uppercase;
 		letter-spacing: 0.06em;
 		opacity: 0.65;
+	}
+
+	/* --- live/presence indicator (ticket 011) ----------------------------- */
+	.live-row {
+		display: flex;
+		align-items: center;
+		gap: 0.5rem;
+		margin-bottom: 0.4rem;
+		font-size: 0.75rem;
+	}
+
+	.live-badge {
+		padding: 0.1rem 0.45rem;
+		border-radius: 999px;
+		text-transform: uppercase;
+		letter-spacing: 0.06em;
+	}
+
+	.live-badge.live {
+		color: #7ac74f;
+		border: 1px solid #7ac74f55;
+	}
+
+	.live-badge.polling {
+		color: #ffb04f;
+		border: 1px solid #ffb04f55;
+	}
+
+	.painters {
+		opacity: 0.8;
 	}
 
 	.tool-row {
