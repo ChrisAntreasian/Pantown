@@ -216,6 +216,36 @@ describe('acting as another user', () => {
 	});
 });
 
+describe('editing another player’s district (RPC backstop)', () => {
+	// The UI gates Edit mode to public/own districts (canEditDistrict); these
+	// exercise the server path that rejects writes into another player's
+	// district cells when a crafted request slips through.
+	it('placing on another player’s occupied cell -> cell_occupied maps to 409', async () => {
+		const { locals, spy } = fakeLocals(
+			rpcResult({ success: false, error: 'cell_occupied', message: 'that cell belongs to another player' })
+		);
+		const res = await pixelsPOST(
+			event({
+				params: { id: DISTRICT_ID },
+				body: { x: 0, y: 0, color_hex: 'ff2d2d' },
+				locals
+			})
+		);
+		expect(res.status).toBe(409);
+		expect(spy).toHaveBeenCalledWith('place_pixel', expect.objectContaining({ p_user_id: SESSION_ID }));
+	});
+
+	it('reclaiming another player’s pixel -> not_your_pixel maps to 409', async () => {
+		const { locals } = fakeLocals(
+			rpcResult({ success: false, error: 'not_your_pixel', message: 'that pixel belongs to another player' })
+		);
+		const res = await pixelsDELETE(
+			event({ params: { id: DISTRICT_ID }, body: { x: 1, y: 1 }, locals, method: 'DELETE' })
+		);
+		expect(res.status).toBe(409);
+	});
+});
+
 describe('admin routes (session gate, mocked isAdmin probe)', () => {
 	// The admin parameters route probes profiles.is_admin via the service key
 	// (lib/server/admin.ts -> sbFetch); stub fetch for the probe only.

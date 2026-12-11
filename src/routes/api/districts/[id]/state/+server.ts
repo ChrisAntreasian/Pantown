@@ -12,7 +12,8 @@ import { sessionUser, userRpc } from '#lib/server/session';
 import {
 	resolveDistrictRates,
 	type DistrictEconRow,
-	type GlobalEconDefaults
+	type GlobalEconDefaults,
+	type VolumeDiscount
 } from '#lib/district-econ';
 import { UUID_RE } from '#lib/server/uuid';
 import type {
@@ -30,6 +31,7 @@ interface DistrictStateRow extends DistrictInfo {
 	place_tax_pct: number | null;
 	reclaim_tax_pct: number | null;
 	rent_yield_pct: number | null;
+	volume_discount: VolumeDiscount | null;
 }
 
 export const GET: RequestHandler = async ({ params, locals }) => {
@@ -42,7 +44,7 @@ export const GET: RequestHandler = async ({ params, locals }) => {
 
 	const districts = await sbSelectAll<DistrictStateRow>(
 		'districts',
-		`id=eq.${params.id}&select=id,name,size,base_color,pixel_version,pixel_cost,reclaim_cost,place_tax_pct,reclaim_tax_pct,rent_yield_pct`
+		`id=eq.${params.id}&select=id,name,size,base_color,pixel_version,pixel_cost,reclaim_cost,place_tax_pct,reclaim_tax_pct,rent_yield_pct,volume_discount`
 	);
 	if (districts.length === 0) {
 		return json({ error: 'district_not_found' }, { status: 404 });
@@ -70,7 +72,7 @@ export const GET: RequestHandler = async ({ params, locals }) => {
 			place_tax_pct: row.place_tax_pct,
 			reclaim_tax_pct: row.reclaim_tax_pct,
 			rent_yield_pct: row.rent_yield_pct,
-			volume_discount: null
+			volume_discount: row.volume_discount
 		},
 		globals
 	);
@@ -78,10 +80,11 @@ export const GET: RequestHandler = async ({ params, locals }) => {
 		pixel_ink_cost: rates.pixel_cost,
 		place_tax_percent: rates.place_tax_pct,
 		reclaim_tax_percent: rates.reclaim_tax_pct,
-		reclaim_fee: rates.reclaim_cost
+		reclaim_fee: rates.reclaim_cost,
+		volume_discount: rates.volume_discount
 	};
 
-	const { pixel_cost: _p, reclaim_cost: _r, place_tax_pct: _pt, reclaim_tax_pct: _rt, rent_yield_pct: _ry, ...district } = row;
+	const { pixel_cost: _p, reclaim_cost: _r, place_tax_pct: _pt, reclaim_tax_pct: _rt, rent_yield_pct: _ry, volume_discount: _vd, ...district } = row;
 
 	const pixels = await sbSelectAll<PixelRow>(
 		'pixels',

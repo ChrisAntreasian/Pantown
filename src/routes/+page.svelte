@@ -98,7 +98,7 @@
 	{/if}
 
 	<nav class="plane" aria-label="city map">
-		<HexPlane />
+		<HexPlane {me} />
 	</nav>
 
 	<Drawer bind:open={drawerOpen} {me} />
