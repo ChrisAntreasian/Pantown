@@ -7,12 +7,18 @@
 		me,
 		meLoading,
 		onSignIn,
-		onSignOut
+		onSignOut,
+		/** Optional: flips the right slide-in drawer (ticket 020). When
+		 * provided, a toggle button renders in the header. */
+		onToggleDrawer,
+		drawerOpen = false
 	}: {
 		me: MeResponse | null;
 		meLoading: boolean;
 		onSignIn: () => void;
 		onSignOut: () => void;
+		onToggleDrawer?: () => void;
+		drawerOpen?: boolean;
 	} = $props();
 </script>
 
@@ -20,6 +26,16 @@
 	<div class="bar">
 		<a class="wordmark" href="/">Pantown</a>
 		<div class="account">
+			{#if onToggleDrawer}
+				<button
+					type="button"
+					class="account-btn drawer-toggle"
+					aria-expanded={drawerOpen}
+					onclick={onToggleDrawer}
+				>
+					{drawerOpen ? 'close' : 'menu'}
+				</button>
+			{/if}
 			{#if meLoading}
 				<span class="user" aria-hidden="true">…</span>
 			{:else if me?.authenticated}
@@ -95,5 +111,10 @@
 
 	.signin {
 		background: #ffd23f;
+	}
+
+	.drawer-toggle {
+		background: rgba(255, 255, 255, 0.15);
+		color: #fff;
 	}
 </style>
