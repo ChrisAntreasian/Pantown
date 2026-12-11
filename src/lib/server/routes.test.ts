@@ -16,6 +16,7 @@ import { POST as bidsPOST } from '../../routes/api/auctions/[id]/bids/+server';
 import { POST as objectiveCheckPOST } from '../../routes/api/onboarding/check/+server';
 import { POST as encounterCheckPOST } from '../../routes/api/encounters/[id]/check/+server';
 import { POST as adminParamsPOST } from '../../routes/api/admin/parameters/+server';
+import { POST as issueInkPOST } from '../../routes/api/admin/issue-ink/+server';
 import { POST as signupPOST } from '../../routes/api/signup/+server';
 import type { RpcClient, SessionLocals } from './session';
 
@@ -82,6 +83,7 @@ describe('unauthenticated callers are 401 on every player mutation route', () =>
 		['onboarding check POST', async () => objectiveCheckPOST(event({ locals: signedOutLocals() }))],
 		['encounter check POST', async () => encounterCheckPOST(event({ locals: signedOutLocals() }))],
 		['admin parameters POST', async () => adminParamsPOST(event({ locals: signedOutLocals() }))],
+		['admin issue-ink POST', async () => issueInkPOST(event({ locals: signedOutLocals() }))],
 		['signup POST', async () => signupPOST(event({ locals: signedOutLocals() }))]
 	];
 
@@ -218,7 +220,9 @@ describe('admin routes (session gate, mocked isAdmin probe)', () => {
 	// The admin parameters route probes profiles.is_admin via the service key
 	// (lib/server/admin.ts -> sbFetch); stub fetch for the probe only.
 	function stubIsAdmin(isAdmin: boolean) {
-		vi.stubGlobal('fetch', vi.fn().mockResolvedValue(
+		// Fresh Response per call: a Response body can only be read once, and
+		// tests here may hit the probe multiple times.
+		vi.stubGlobal('fetch', vi.fn().mockImplementation(async () =>
 			new Response(JSON.stringify([{ is_admin: isAdmin }]), { status: 200 })
 		));
 	}
@@ -245,5 +249,56 @@ describe('admin routes (session gate, mocked isAdmin probe)', () => {
 			p_key: 'pixel_ink_cost',
 			p_value: 5
 		});
+	});
+
+	// Ticket 023: issue-ink gains an optional colour name (registry upsert).
+	const issueBody = {
+		profile_id: 'ffffffff-0000-4000-8000-00000000000f',
+		amount: 100,
+		color_hex: 'ff2d2d'
+	};
+
+	it('issue-ink without color_name -> p_color_name null (registry untouched)', async () => {
+		stubIsAdmin(true);
+		const { locals, spy } = fakeLocals(rpcResult({ success: true }));
+		const res = await issueInkPOST(event({ body: issueBody, locals }));
+		expect(res.status).toBe(200);
+		expect(spy).toHaveBeenCalledWith('admin_issue_ink', {
+			p_admin_id: SESSION_ID,
+			p_profile_id: issueBody.profile_id,
+			p_amount: 100,
+			p_color_hex: 'ff2d2d',
+			p_note: null,
+			p_color_name: null
+		});
+	});
+
+	it('issue-ink with color_name -> trimmed name reaches the RPC', async () => {
+		stubIsAdmin(true);
+		const { locals, spy } = fakeLocals(rpcResult({ success: true }));
+		const res = await issueInkPOST(
+			event({ body: { ...issueBody, color_name: '  Sunset  ' }, locals })
+		);
+		expect(res.status).toBe(200);
+		const args = spy.mock.calls[0][1] as Record<string, unknown>;
+		expect(args.p_color_name).toBe('Sunset');
+	});
+
+	it('issue-ink rejects empty / oversized / non-string colour names', async () => {
+		stubIsAdmin(true);
+		const { locals, spy } = fakeLocals(rpcResult({ success: true }));
+		const empty = await issueInkPOST(
+			event({ body: { ...issueBody, color_name: '   ' }, locals })
+		);
+		expect(empty.status).toBe(400);
+		const long = await issueInkPOST(
+			event({ body: { ...issueBody, color_name: 'x'.repeat(65) }, locals })
+		);
+		expect(long.status).toBe(400);
+		const wrongType = await issueInkPOST(
+			event({ body: { ...issueBody, color_name: 42 }, locals })
+		);
+		expect(wrongType.status).toBe(400);
+		expect(spy).not.toHaveBeenCalled();
 	});
 });

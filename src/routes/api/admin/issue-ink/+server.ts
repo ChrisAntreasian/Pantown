@@ -1,9 +1,11 @@
-// POST /api/admin/issue-ink (ticket 021). Session gate: 401/403 from the
-// SESSION identity. Body { profile_id, amount, color_hex, note? } — the
-// colour is ARBITRARY 6-hex (not just palette entries; the banker may even
-// issue black/white, which players cannot). Calls admin_issue_ink with the
-// user's access token and p_admin_id = session user (in-SQL admin + identity
-// binding = the authority; the RPC re-validates everything).
+// POST /api/admin/issue-ink. Session gate: 401/403 from the SESSION identity.
+// Body { profile_id, amount, color_hex, note?, color_name? } — the colour is
+// ARBITRARY 6-hex (not just palette entries; the banker may even issue
+// black/white, which players cannot). color_name is optional: a 1-64 char
+// banker-set name upserted into the colour_names registry. Calls
+// admin_issue_ink with the user's access token and p_admin_id = session user
+// (in-SQL admin + identity binding = the authority; the RPC re-validates
+// everything).
 
 import { json } from '@sveltejs/kit';
 import type { RequestHandler } from './$types';
@@ -24,6 +26,7 @@ export const POST: RequestHandler = async ({ request, locals }) => {
 		amount?: unknown;
 		color_hex?: unknown;
 		note?: unknown;
+		color_name?: unknown;
 	} | null;
 
 	if (!body || typeof body.profile_id !== 'string' || !UUID_RE.test(body.profile_id)) {
@@ -51,12 +54,33 @@ export const POST: RequestHandler = async ({ request, locals }) => {
 		);
 	}
 
+	// Colour name: optional; when present must be a non-empty string of at
+	// most 64 characters (server-side mirror of the RPC guard).
+	let colorName: string | null = null;
+	if (body.color_name !== undefined && body.color_name !== null) {
+		if (typeof body.color_name !== 'string') {
+			return json(
+				{ success: false, error: 'bad_request', message: 'color_name must be a string' },
+				{ status: 400 }
+			);
+		}
+		const trimmed = body.color_name.trim();
+		if (trimmed === '' || trimmed.length > 64) {
+			return json(
+				{ success: false, error: 'bad_request', message: 'colour name must be 1-64 characters' },
+				{ status: 400 }
+			);
+		}
+		colorName = trimmed;
+	}
+
 	const called = await userRpc<AdminRpcResult>(session.client, 'admin_issue_ink', {
 		p_admin_id: session.user.id,
 		p_profile_id: body.profile_id,
 		p_amount: body.amount,
 		p_color_hex: parseIssueColor(body.color_hex),
-		p_note: typeof body.note === 'string' ? body.note : null
+		p_note: typeof body.note === 'string' ? body.note : null,
+		p_color_name: colorName
 	});
 	if ('error' in called) return called.error;
 

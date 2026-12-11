@@ -1,31 +1,49 @@
 <script lang="ts">
 	import { onMount } from 'svelte';
-	// Bank panel ink issuance (ticket 021): issue any amount of ink to any
-	// player in an ARBITRARY colour — free hex input + live preview swatch +
-	// palette quick-picks. Issued colours need not be palette entries (the
-	// colour-properties registry is phase 2; the colour rides the audited
-	// ledger note for now). POST -> /api/admin/issue-ink -> admin_issue_ink.
+	// Bank panel ink issuance: issue any amount of ink to any player in an
+	// ARBITRARY colour — free hex input + live preview swatch + palette
+	// quick-picks — optionally naming the colour for everyone (the global
+	// colour_names registry: jar labels / tooltips).
+	// POST -> /api/admin/issue-ink -> admin_issue_ink.
 	import { parseIssueColor } from '#lib/district-econ';
 	import { PALETTE } from '#lib/canvas';
 	import type { ProfileInfo } from '#lib/canvas';
 	import type { AdminRpcResult } from '#lib/admin';
+
+	// Registry row as served by GET /api/colour-names.
+	interface ColourNameRow {
+		color_hex: string;
+		name: string;
+		updated_at: string;
+	}
 
 	let profiles = $state<ProfileInfo[]>([]);
 	let loaded = $state(false);
 	let profileId = $state('');
 	let amount = $state('');
 	let color = $state('#ff2d2d');
+	let colorName = $state('');
+	let registry = $state<ColourNameRow[]>([]);
 	let note = $state('');
 	let busy = $state(false);
 	let feedback = $state<{ ok: boolean; text: string } | null>(null);
 
 	const normalized = $derived(parseIssueColor(color));
 	const previewColor = $derived(normalized !== null ? `#${normalized}` : 'transparent');
+	// Current registry name for the picked colour, if any.
+	const currentName = $derived(
+		normalized !== null ? (registry.find((r) => r.color_hex === normalized)?.name ?? null) : null
+	);
 
 	async function load() {
-		const res = await fetch('/api/admin/profiles');
-		const rows = (await res.json()) as ProfileInfo[];
+		const [profilesRes, namesRes] = await Promise.all([
+			fetch('/api/admin/profiles'),
+			fetch('/api/colour-names')
+		]);
+		const rows = (await profilesRes.json()) as ProfileInfo[];
 		profiles = Array.isArray(rows) ? rows : [];
+		const names = (await namesRes.json()) as ColourNameRow[];
+		registry = Array.isArray(names) ? names : [];
 		loaded = true;
 	}
 
@@ -53,6 +71,7 @@
 					profile_id: profileId,
 					amount: n,
 					color_hex: normalized,
+					color_name: colorName.trim() === '' ? null : colorName.trim(),
 					note: note.trim() === '' ? null : note.trim()
 				})
 			});
@@ -60,6 +79,7 @@
 			if (result.success) {
 				feedback = { ok: true, text: `issued ${result.ink_issued ?? n} ink — audited` };
 				amount = '';
+				colorName = '';
 				note = '';
 			} else {
 				feedback = { ok: false, text: result.message ?? 'issuance failed' };
@@ -128,6 +148,20 @@
 			{/each}
 		</div>
 	</div>
+
+	<label class="field">
+		<span>Colour name (optional)</span>
+		<input
+			type="text"
+			bind:value={colorName}
+			maxlength="64"
+			placeholder="Sunset Yellow"
+			aria-label="colour name shown to everyone, 1-64 characters"
+		/>
+		{#if currentName !== null}
+			<span class="muted">current name for #{normalized}: {currentName}</span>
+		{/if}
+	</label>
 
 	<label class="field">
 		<span>Note (optional)</span>
