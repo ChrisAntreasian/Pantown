@@ -3,7 +3,7 @@ id: 011
 title: Live editing (post-MVP phase 1) — realtime tile broadcast over the per-cell commit RPCs, "building together now" energy
 status: open
 created: 2026-12-09
-depends-on: [004]
+depends-on: [004, 019]
 user-gated: false
 ---
 
@@ -19,6 +19,10 @@ conflicts still resolved atomically by the existing commit RPCs.
 ## Context (measured)
 - Depends on 004: per-cell commit RPCs + tile versions were built live-edit-ready
   deliberately — every paint is already an atomic validated transaction.
+- (2026-12-12, manager) Added 019 to depends-on: PR #7 reworked the paint/commit UI flow
+  (soft-edit buffer committing through the same per-cell RPCs). This ticket's optimistic
+  paint → commit → reconcile layer should build on the post-019 edit path, not the old
+  immediate-commit flow.
 - Decision (`architecture.md` §B, `concept.md` §9): live editing wanted; MVP may ship
   without it but it's committed early. Adding live = **adding a realtime transport, not a
   redesign**. Polling (ETag/version) remains the fallback/compat path.
