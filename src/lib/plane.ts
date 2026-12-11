@@ -1,6 +1,6 @@
-// Pure map-plane helpers (ticket 018) — district placement resolution,
-// viewport-driven lazy-loading culling, and pixel perimeter outlines.
-// No Svelte, no network; the plane component and the API routes share these.
+// Pure map-plane helpers — district placement resolution, viewport-driven
+// lazy-loading culling, and pixel perimeter outlines. No Svelte, no network;
+// the plane component and the API routes share these.
 
 import { axialKey, axialToPixel, hexNeighbors, type Axial } from './hex';
 

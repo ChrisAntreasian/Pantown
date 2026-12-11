@@ -1,8 +1,7 @@
 <script lang="ts">
 	// City landing shell: owns the /api/me session; app-shell header, join/auth
-	// surface, encounters feed and income dashboard live in ./_components
-	// (tickets 015–016). The flat district list is replaced by the hex plane
-	// map (ticket 018, design brief §3).
+	// surface, encounters feed and income dashboard live in ./_components. The
+	// flat district list is replaced by the hex plane map.
 	import { onMount } from 'svelte';
 	import { page } from '$app/state';
 

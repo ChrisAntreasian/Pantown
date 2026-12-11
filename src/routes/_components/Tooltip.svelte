@@ -28,9 +28,9 @@
 		open = $bindable(false),
 		/** Fires whenever the pinned flag flips — parents use this for highlight reactions. */
 		onpinned,
-		/** Let clicks land inside the bubble (ticket 018: the pinned pixel tooltip
-		 * carries a home-district link). Off by default — bubbles are inert
-		 * annotations; only opt in when the content is interactive. */
+		/** Let clicks land inside the bubble (the pinned pixel tooltip carries a
+		 * home-district link). Off by default — bubbles are inert annotations;
+		 * only opt in when the content is interactive. */
 		interactive = false
 	}: {
 		children?: Snippet;
@@ -211,9 +211,9 @@
 		pointer-events: none;
 	}
 
-	/* Opt-in (ticket 018): interactive bubbles receive clicks so embedded
-	   links/buttons work. The outside-pointerdown guard already treats the
-	   whole wrap (bubble included) as "inside", so this stays dismissal-safe. */
+	/* Opt-in: interactive bubbles receive clicks so embedded links/buttons work.
+	   The outside-pointerdown guard already treats the whole wrap (bubble
+	   included) as "inside", so this stays dismissal-safe. */
 	.tooltip-interactive {
 		pointer-events: auto;
 	}

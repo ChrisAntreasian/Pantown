@@ -1,6 +1,6 @@
-// Bounded LRU cache for lazily-loaded district pixel data (ticket 018,
-// design brief §3: districts in/near the viewport stream in; far ones are
-// evicted). Pure — the plane component owns the reactive wiring.
+// Bounded LRU cache for lazily-loaded district pixel data: districts in/near
+// the viewport stream in; far ones are evicted. Pure — the plane component
+// owns the reactive wiring.
 
 export class LruCache<K, V> {
 	private map = new Map<K, V>();

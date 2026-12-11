@@ -1,5 +1,5 @@
-// Server-only PNG baking for district home-base thumbnails (ticket 018,
-// design brief §3 decision 9: "thumbnails are pre-baked snapshots").
+// Server-only PNG baking for district home-base thumbnails — thumbnails are
+// pre-baked snapshots, rendered once per pixel_version change.
 //
 // Dependency-free PNG encoder: the platform CompressionStream ('deflate-raw'
 // — Node 22+/all target browsers) for DEFLATE + a hand rolled CRC32. No new

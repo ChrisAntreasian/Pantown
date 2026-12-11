@@ -1,9 +1,9 @@
-// GET /api/players/[id] — public profile info for the plane's pixel tooltip
-// (ticket 018, design §7): who drew a pixel + where their home base is, so
-// the pinned tooltip can show the home-base thumbnail and a link that pans
-// to the home district. Display names are public world info (002); the home
-// district id is needed to build the thumbnail/pan targets. Service-role read
-// via the route shell (no direct anon table access).
+// GET /api/players/[id] — public profile info for the plane's pixel tooltip:
+// who drew a pixel + where their home base is, so the pinned tooltip can show
+// the home-base thumbnail and a link that pans to the home district. Display
+// names are public world info; the home district id is needed to build the
+// thumbnail/pan targets. Service-role read via the route shell (no direct
+// anon table access).
 
 import { json } from '@sveltejs/kit';
 import type { RequestHandler } from './$types';
@@ -17,7 +17,7 @@ export interface PlayerPublicInfo {
 }
 
 export const GET: RequestHandler = async ({ params }) => {
-	// Validate before ANY filter string is built (ticket 022 rule).
+	// Validate before ANY filter string is built.
 	if (!UUID_RE.test(params.id)) {
 		return json({ error: 'invalid_id' }, { status: 400 });
 	}

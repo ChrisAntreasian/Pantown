@@ -1,17 +1,17 @@
 <script lang="ts">
-	// The hex plane (ticket 018, design brief §3/§4/§7): districts on an
-	// offset-honeycomb (axial) grid, pan (drag) + zoom (wheel/pinch), Navigate
-	// → District modes, viewport-driven lazy pixel loading with LRU eviction,
-	// and click-pinned pixel tooltips with home-base thumbnail + outline.
+	// The hex plane: districts on an offset-honeycomb (axial) grid, pan (drag)
+	// + zoom (wheel/pinch), Navigate → District modes, viewport-driven lazy
+	// pixel loading with LRU eviction, and click-pinned pixel tooltips with
+	// home-base thumbnail + outline.
 	//
-	// Renderer decision (ticket task 7): the plane hosts its OWN SVG renderer —
-	// districts are hexagonal regions, not the per-district square <img> tile,
-	// so /canvas/[id] keeps its existing TileView untouched. Pixels render as
-	// SVG rects from the lazily-fetched rows (same data the outline/tooltip
-	// use), which keeps zoom levels per-view and avoids N tile requests.
+	// Renderer decision: the plane hosts its OWN SVG renderer — districts are
+	// hexagonal regions, not the per-district square <img> tile, so /canvas/[id]
+	// keeps its existing TileView untouched. Pixels render as SVG rects from the
+	// lazily-fetched rows (same data the outline/tooltip use), which keeps zoom
+	// levels per-view and avoids N tile requests.
 	//
 	// Server-authoritative: everything here is read-only display; mutation
-	// arrives with ticket 019. No WebSockets — metadata refresh polls.
+	// arrives with edit mode. No WebSockets — metadata refresh polls.
 
 	import { onMount } from 'svelte';
 	import type { PixelRow } from '#lib/canvas';
@@ -41,8 +41,8 @@
 	/**
 	 * Pixel rows stream in at/above this zoom; below it, shapes only. Set high
 	 * enough that the initial whole-map fit (which can reach ~1.5–4× on small
-	 * screens) never triggers a pixel request — "opening the map does not
-	 * request every district's pixels" (ticket 018 acceptance).
+	 * screens) never triggers a pixel request — opening the map must not
+	 * request every district's pixels.
 	 */
 	const PIXEL_LOAD_ZOOM = 8;
 	/** District name labels appear at/above this zoom. */

@@ -1,12 +1,12 @@
-// Pure hex-grid math for the map plane (ticket 018, design brief §3).
+// Pure hex-grid math for the map plane.
 //
-// COORDINATE SYSTEM DECISION: **axial coordinates (q, r), pointy-top hexes.**
+// COORDINATE SYSTEM: **axial coordinates (q, r), pointy-top hexes.**
 // Why axial over offset ("odd-q"/"odd-r"): offset rows need per-row parity
 // juggling for every neighbour/distance query and are painful to interpolate;
 // axial is a plain 2D lattice — neighbours are +1 in one of six fixed
 // directions, distance is one formula, and pixel conversion is a linear map.
-// The design doc locks the *adjacency model* (offset honeycomb = 6-neighbour
-// hex adjacency), not the indexing scheme; axial realises exactly that.
+// The adjacency model is an offset honeycomb (6-neighbour hex adjacency); axial
+// realises exactly that without the parity bookkeeping.
 //
 // Orientation: pointy-top, with
 //   x = size · √3 · (q + r/2)

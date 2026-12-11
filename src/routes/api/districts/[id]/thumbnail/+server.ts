@@ -1,5 +1,5 @@
 // GET /api/districts/[id]/thumbnail — the district's baked home-base
-// thumbnail: a 64×64 PNG snapshot (ticket 018, design brief §3 decision 9).
+// thumbnail: a 64×64 PNG snapshot.
 //
 // "Regenerate on commit, not per request": the raster is memoised in an
 // in-memory LRU keyed by district + pixel_version (the counter the pixels

@@ -28,12 +28,19 @@ alter table public.districts
   add column plane_q integer,
   add column plane_r integer;
 
--- Sane seed: the MVP plaza is the first district on the plane — origin.
+-- Sane seed: the earliest district (the MVP plaza) anchors the plane at the
+-- origin. Any further districts keep NULL coords — the client resolves those
+-- to deterministic spiral slots (src/lib/plane.ts) — so this UPDATE can never
+-- force two districts onto the same hex if more than one row exists.
 -- (Near-neighbour layout with small even gaps is the plane renderer's job:
 -- it draws at a radius smaller than the cell, so adjacent cells keep gaps.)
 update public.districts
    set plane_q = 0, plane_r = 0
- where plane_q is null and plane_r is null;
+ where id = (
+   select id from public.districts
+    order by created_at, id
+    limit 1
+ );
 
 -- Two districts on one hex would make the plane ambiguous — enforce it where
 -- coords exist; NULL (unplaced) districts are exempt.

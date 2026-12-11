@@ -2,16 +2,15 @@
 // POST /api/districts/[id]/pixels   { x, y, color_hex } -> place_pixel
 // DELETE /api/districts/[id]/pixels { x, y }            -> reclaim_pixel
 //
-// GET is the plane's lazy pixel stream (ticket 018): rows carry the owner id
-// so the client can draw click tooltips + owner perimeter outlines. Public
-// world data; the client never POSTs/DELETEs through this route without a
-// session (below).
+// GET is the plane's lazy pixel stream: rows carry the owner id so the client
+// can draw click tooltips + owner perimeter outlines. Public world data; the
+// client never POSTs/DELETEs through this route without a session (below).
 //
 // Thin HTTP shell over the SECURITY DEFINER RPCs — no business logic here, no
 // direct table writes (AGENTS.md: all mutation via server-side functions).
-// Identity comes from the session (ticket 013): no user_id in the body, and
-// the RPC runs with the user's access token so its auth.uid() binding check
-// is the authority — acting for anyone else comes back `forbidden` (403).
+// Identity comes from the session: no user_id in the body, and the RPC runs
+// with the user's access token so its auth.uid() binding check is the
+// authority — acting for anyone else comes back `forbidden` (403).
 
 import { json } from '@sveltejs/kit';
 import type { RequestHandler } from './$types';
