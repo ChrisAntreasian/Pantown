@@ -304,3 +304,12 @@ favourites first (§6). Gates: `npm run check` 0 errors, `npm test` 180/180
 (12 new), live magic-link session smoke of jars/favourites routes green on the
 shared stack. Gotcha recorded in the ticket: LANGUAGE SQL can't parse that
 CASE+aggregate body — the RPC is plpgsql on purpose.
+
+## 2026-12-12 — PR #7 (019) + PR #8 (020) merged, worktrees cleaned
+
+PR #7 `ticket/019-edit-mode-soft-buffer` (merge `e85df2f`) and PR #8
+`ticket/020-drawer-jars-favorites` (merge `ee750be`) merged by the user after CR +
+fix passes (`e7fa99a`/`424206c`, `56fea43`/`97f30e7`; verification rounds in
+docs/reviews/2026-12-12-pr{7,8}-*.md). Post-close cleanup: both worktrees removed
+(clean), local + remote branches deleted, `git worktree prune`. Queue next: 011
+(deps updated to include 019), then 024 (hardening minors/nits).
