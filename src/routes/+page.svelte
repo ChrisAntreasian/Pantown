@@ -18,12 +18,20 @@
 	let me = $state<MeResponse | null>(null);
 	let meLoading = $state(true);
 
-	// Magic-link failure banner, straight off the redirect URL.
-	let authError = $derived(
-		page.url.searchParams.get('auth') === 'error'
-			? 'That sign-in link is invalid or expired — request a new one.'
-			: null
-	);
+	// Magic-link failure banner, straight off the redirect URL. Handles both our
+	// own `?auth=` flag from /auth/confirm and GoTrue's raw `?error_code=` params
+	// when it redirects straight to the site root.
+	let authError = $derived.by(() => {
+		const flag = page.url.searchParams.get('auth');
+		const code = page.url.searchParams.get('error_code');
+		if (code === 'otp_expired' || flag === 'expired') {
+			return 'That sign-in link has expired or was already used — request a new one.';
+		}
+		if (code || flag === 'error') {
+			return 'That sign-in link is invalid — request a new one.';
+		}
+		return null;
+	});
 
 	onMount(() => {
 		void loadMe();

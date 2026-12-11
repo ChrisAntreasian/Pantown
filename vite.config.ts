@@ -3,6 +3,12 @@ import { sveltekit } from '@sveltejs/kit/vite';
 import { defineConfig } from 'vite';
 
 export default defineConfig({
+	// Match supabase/config.jsonc auth.site_url (http://127.0.0.1:3000) so
+	// magic links and post-auth redirects land on the dev server.
+	server: {
+		port: 3000,
+		host: '127.0.0.1'
+	},
 	plugins: [
 		sveltekit({
 			compilerOptions: {
