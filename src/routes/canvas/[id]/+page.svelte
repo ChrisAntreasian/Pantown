@@ -151,6 +151,11 @@
 			<span class="wallet">
 				{#if actorName && feed.canvasState.wallet}
 					<strong>{actorName}</strong> · ink {feed.canvasState.wallet.ink} · tokens {feed.canvasState.wallet.tokens}
+				{:else if actorName && feed.canvasState.walletDegraded}
+					<!-- CR PR #10 round-2 R1: a degraded wallet read is NOT the
+					     signed-out state — say so, and retry refetches state. -->
+					<strong>{actorName}</strong> · wallet unavailable —
+					<button class="wallet-retry" onclick={() => void feed.refresh()}>retry</button>
 				{:else if actorName}
 					<strong>{actorName}</strong> · no wallet
 				{:else}
@@ -285,6 +290,16 @@
 		color: #ffd23f;
 	}
 
+	.wallet .wallet-retry {
+		background: #3a3a3a;
+		color: #eee;
+		border: 1px solid #666;
+		border-radius: 0.5rem;
+		padding: 0.2rem 0.6rem;
+		font-size: 0.8rem;
+		cursor: pointer;
+	}
+
 	/* live/presence chip (ticket 011) */
 	.live-chip {
 		display: flex;
@@ -312,6 +327,9 @@
 		padding: 0.6rem 0.75rem;
 		border-radius: 0.5rem;
 		font-size: 0.9rem;
+		/* Ticket 024 item 22: multi-objective reward banners join with '\n' —
+		   actually render the line breaks. */
+		white-space: pre-line;
 	}
 
 	.banner.error {

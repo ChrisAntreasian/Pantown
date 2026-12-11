@@ -151,21 +151,8 @@ export function requirementLines(commission: CommissionInfo | null | undefined):
 	return commission.zones.map(requirementLine);
 }
 
-/**
- * Preview of an equal integer reward split — mirrors resolve_commission's
- * floor split (the server may hand remainder units to the lowest ids; the
- * preview shows the floor, which is what every contributor is guaranteed).
- * Integer math only; the server remains the authority.
- */
-export function splitReward(total: number, contributors: number): { share: number; remainder: number } {
-	if (!Number.isInteger(total) || !Number.isInteger(contributors)) {
-		throw new Error('splitReward: integer math only');
-	}
-	if (total < 0 || contributors <= 0) {
-		throw new Error('splitReward: invalid inputs');
-	}
-	return { share: Math.floor(total / contributors), remainder: total % contributors };
-}
+// splitReward (dead export since the reward preview shipped) removed in
+// ticket 024 — the server's resolve_commission is the split authority.
 
 // ---------------------------------------------------------------------------
 // Boss event display helpers

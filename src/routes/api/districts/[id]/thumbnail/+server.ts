@@ -13,7 +13,7 @@ import type { RequestHandler } from './$types';
 import { sbSelectAll } from '#lib/server/supabase';
 import { encodePng, rasterizeThumbnail } from '#lib/server/png';
 import { LruCache } from '#lib/pixelCache';
-import { UUID_RE } from '#lib/server/uuid';
+import { UUID_RE } from '#lib/uuid';
 import type { DistrictInfo, PixelRow } from '#lib/canvas';
 
 const THUMB_SIZE = 64;
@@ -43,7 +43,9 @@ export const GET: RequestHandler = async ({ params, request }) => {
 	if (!png) {
 		const pixels = await sbSelectAll<PixelRow>(
 			'pixels',
-			`district_id=eq.${params.id}&select=x,y,color_hex`
+			// explicit order: x,y is unique per district and selected, so the
+			// wrapper's id.asc default (which needs id in the select) stays off.
+			`district_id=eq.${params.id}&select=x,y,color_hex&order=x,y`
 		);
 		const rgb = rasterizeThumbnail(district, pixels, THUMB_SIZE);
 		png = await encodePng(THUMB_SIZE, THUMB_SIZE, rgb);

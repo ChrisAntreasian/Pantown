@@ -35,13 +35,6 @@ export const PALETTE_COLOR_NAMES: Readonly<Record<string, string>> = {
 	f4e7ce: 'cream'
 };
 
-const HEX_RE = /^[0-9A-Fa-f]{6}$/;
-
-/** True if a player may place this color (well-formed hex, not black/white). */
-export function isPlayerColor(hex: string): boolean {
-	return HEX_RE.test(hex) && !['000000', 'ffffff'].includes(hex.toLowerCase());
-}
-
 /**
  * Advisory place/reclaim tax preview — mirrors public.compute_tax:
  * integer floor division of cost * percent / 100. Never negative.
@@ -110,6 +103,29 @@ export function cellKey(x: number, y: number): string {
 	return `${x},${y}`;
 }
 
+/** Arrow-key direction for keyboard cell navigation (TileView). */
+export type CellDir = 'left' | 'right' | 'up' | 'down';
+
+/**
+ * Keyboard cell navigation: step one cell in `dir` from `cell` (or the tile
+ * centre when `cell` is null), clamped to the district bounds. The page's
+ * cell model is a square size×size grid (`cellFromPoint`) — there is no
+ * odd-row hex offset in it; lib/hex's axial hex math belongs to district
+ * placement on the map plane, not cells within a district.
+ */
+export function moveCell(
+	cell: { x: number; y: number } | null,
+	dir: CellDir,
+	size: number
+): { x: number; y: number } {
+	if (size <= 0) return { x: 0, y: 0 };
+	const cur = cell ?? { x: Math.floor((size - 1) / 2), y: Math.floor((size - 1) / 2) };
+	const dx = dir === 'left' ? -1 : dir === 'right' ? 1 : 0;
+	const dy = dir === 'up' ? -1 : dir === 'down' ? 1 : 0;
+	const clamp = (v: number) => Math.min(size - 1, Math.max(0, v));
+	return { x: clamp(cur.x + dx), y: clamp(cur.y + dy) };
+}
+
 // ---------------------------------------------------------------------------
 // Shared API shapes (server routes + viewer page)
 // ---------------------------------------------------------------------------
@@ -156,6 +172,10 @@ export interface CanvasState {
 	params: CanvasParams;
 	pixels: PixelRow[];
 	wallet: WalletInfo | null;
+	/** True when a signed-in viewer's wallet read failed — result-level or
+	 * transport-class — so wallet:null means "degraded", not "signed out"
+	 * (CR PR #10 nit 17 + round-2 R1). */
+	walletDegraded?: boolean;
 }
 
 export interface ProfileInfo {
@@ -163,25 +183,6 @@ export interface ProfileInfo {
 	display_name: string;
 }
 
-/** Advisory rent estimate — mirrors the server's integer math:
- * floor(value * yield * 1440 / (interval * 100)) tokens/day. Display math only. */
-export function rentEstimatePerDay(
-	deployedValue: number,
-	yieldPercent: number,
-	intervalMinutes: number
-): number {
-	if (
-		!Number.isInteger(deployedValue) ||
-		!Number.isInteger(yieldPercent) ||
-		!Number.isInteger(intervalMinutes)
-	) {
-		throw new Error('rentEstimatePerDay: integer math only');
-	}
-	if (deployedValue < 0 || yieldPercent < 0 || intervalMinutes <= 0) {
-		throw new Error('rentEstimatePerDay: invalid inputs');
-	}
-	return Math.floor((deployedValue * yieldPercent * 1440) / (intervalMinutes * 100));
-}
 
 /** One recent rent ledger entry, as returned by get_income_summary. */
 export interface RentEntry {

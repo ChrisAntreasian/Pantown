@@ -4,27 +4,17 @@ import {
 	cellFromPoint,
 	cellKey,
 	describeError,
-	isPlayerColor,
-	rentEstimatePerDay,
+	moveCell,
 	taxPreview
 } from './canvas';
 
 describe('canvas helpers', () => {
 	it('palette contains no black or white', () => {
 		for (const color of PALETTE) {
-			expect(isPlayerColor(color)).toBe(true);
+			expect(/^[0-9a-f]{6}$/i.test(color) && !['000000', 'ffffff'].includes(color.toLowerCase())).toBe(true);
 		}
 	});
 
-	it('isPlayerColor rejects black/white in any case and malformed hex', () => {
-		expect(isPlayerColor('000000')).toBe(false);
-		expect(isPlayerColor('ffffff')).toBe(false);
-		expect(isPlayerColor('FFFFFF')).toBe(false);
-		expect(isPlayerColor('00000')).toBe(false);
-		expect(isPlayerColor('zzzzzz')).toBe(false);
-		expect(isPlayerColor('#ff0000')).toBe(false);
-		expect(isPlayerColor('ff0000')).toBe(true);
-	});
 
 	it('taxPreview mirrors compute_tax integer floor division', () => {
 		expect(taxPreview(1, 5)).toBe(0); // seeded default: floors to zero
@@ -61,23 +51,32 @@ describe('canvas helpers', () => {
 	it('cellKey round-trips', () => {
 		expect(cellKey(3, 4)).toBe('3,4');
 	});
-});
 
-describe('rent estimate', () => {
-	it('rentEstimatePerDay mirrors the server integer floor math', () => {
-		// verification 005 check 5: value 25, yield 1%, 60-min windows -> 6
-		expect(rentEstimatePerDay(25, 1, 60)).toBe(6);
-		// value 40 @ 10% per 60-min window -> 4 * 24 = 96
-		expect(rentEstimatePerDay(40, 10, 60)).toBe(96);
-		// floors, never rounds up: 19 * 1 * 1440 / 6000 = 4.56 -> 4
-		expect(rentEstimatePerDay(19, 1, 60)).toBe(4);
-		// zero deployment earns nothing
-		expect(rentEstimatePerDay(0, 10, 60)).toBe(0);
-	});
+	// Keyboard cell navigation (review observation): the pure step math behind
+	// TileView's arrow keys — one cell per press, clamped to the district.
+	describe('moveCell', () => {
+		it('steps from the tile centre when the cursor is null', () => {
+			expect(moveCell(null, 'left', 16)).toEqual({ x: 6, y: 7 });
+			expect(moveCell(null, 'right', 16)).toEqual({ x: 8, y: 7 });
+		});
 
-	it('rentEstimatePerDay rejects non-integers and invalid inputs', () => {
-		expect(() => rentEstimatePerDay(1.5, 1, 60)).toThrow(/integer/);
-		expect(() => rentEstimatePerDay(-1, 1, 60)).toThrow(/invalid/);
-		expect(() => rentEstimatePerDay(10, 1, 0)).toThrow(/invalid/);
+		it('steps one cell along the row and between rows', () => {
+			expect(moveCell({ x: 3, y: 5 }, 'left', 16)).toEqual({ x: 2, y: 5 });
+			expect(moveCell({ x: 3, y: 5 }, 'right', 16)).toEqual({ x: 4, y: 5 });
+			expect(moveCell({ x: 3, y: 5 }, 'up', 16)).toEqual({ x: 3, y: 4 });
+			expect(moveCell({ x: 3, y: 5 }, 'down', 16)).toEqual({ x: 3, y: 6 });
+		});
+
+		it('clamps to the district bounds', () => {
+			expect(moveCell({ x: 0, y: 0 }, 'left', 8)).toEqual({ x: 0, y: 0 });
+			expect(moveCell({ x: 0, y: 0 }, 'up', 8)).toEqual({ x: 0, y: 0 });
+			expect(moveCell({ x: 7, y: 7 }, 'right', 8)).toEqual({ x: 7, y: 7 });
+			expect(moveCell({ x: 7, y: 7 }, 'down', 8)).toEqual({ x: 7, y: 7 });
+		});
+
+		it('stays put on degenerate grids (size 1 and size <= 0)', () => {
+			expect(moveCell(null, 'right', 1)).toEqual({ x: 0, y: 0 });
+			expect(moveCell({ x: 0, y: 0 }, 'down', 0)).toEqual({ x: 0, y: 0 });
+		});
 	});
 });

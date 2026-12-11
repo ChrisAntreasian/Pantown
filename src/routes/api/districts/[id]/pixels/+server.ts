@@ -17,7 +17,7 @@ import type { RequestHandler } from './$types';
 import { requireSession, userRpc } from '#lib/server/session';
 import { rpcErrorStatus } from '#lib/server/errors';
 import { sbSelectAll } from '#lib/server/supabase';
-import { UUID_RE } from '#lib/server/uuid';
+import { UUID_RE } from '#lib/uuid';
 import type { CanvasRpcResult, PixelRow } from '#lib/canvas';
 
 /** Plane lazy-load read: one district's painted cells, public fields only. */

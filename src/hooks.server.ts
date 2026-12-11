@@ -18,6 +18,25 @@ if (import.meta.env.DEV) {
 	}
 }
 
+// Content-Security-Policy (ticket 024): same-origin assets plus the Supabase
+// stack (HTTP + Realtime ws); prod-only (dev needs Vite HMR), with
+// 'unsafe-inline' styles because Svelte emits component styles inline.
+// TODO (CR PR #10 nit 19): prod-only header never smoke-tested against a
+// real prod build — verify before first deploy (recorded in ticket 024).
+const WS_ORIGIN = SUPABASE_URL.replace(/^http/, 'ws');
+const CSP = [
+	"default-src 'self'",
+	"script-src 'self'",
+	"style-src 'self' 'unsafe-inline'",
+	"img-src 'self' data: blob:",
+	`connect-src 'self' ${SUPABASE_URL} ${WS_ORIGIN}`,
+	"font-src 'self'",
+	"object-src 'none'",
+	"frame-ancestors 'none'",
+	"base-uri 'self'",
+	"form-action 'self'"
+].join('; ');
+
 export const handle: Handle = async ({ event, resolve }) => {
 	const supabase = createServerClient(SUPABASE_URL, SUPABASE_ANON_KEY, {
 		auth: {
@@ -41,6 +60,10 @@ export const handle: Handle = async ({ event, resolve }) => {
 		data: { user }
 	} = await supabase.auth.getUser();
 	event.locals.user = user ?? null;
+
+	if (!import.meta.env.DEV) {
+		event.setHeaders({ 'content-security-policy': CSP });
+	}
 
 	return resolve(event);
 };

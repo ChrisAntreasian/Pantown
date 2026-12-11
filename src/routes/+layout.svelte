@@ -18,6 +18,8 @@
 
 <svelte:head>
 	<link rel="icon" href={favicon} />
+	<!-- iOS home-screen icon (CR PR #10 round-2 R10) — SVG isn't supported. -->
+	<link rel="apple-touch-icon" href="/icon-192.png" />
 	<link rel="manifest" href="/manifest.webmanifest" />
 	<meta name="theme-color" content="#808080" />
 </svelte:head>

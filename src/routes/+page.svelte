@@ -3,9 +3,11 @@
 	// right slide-in drawer (ticket 020 — Ink at Work, Encounters and Favorite
 	// districts live there now) plus the join/auth surface and hex plane map.
 	import { onMount } from 'svelte';
+	import { goto } from '$app/navigation';
 	import { page } from '$app/state';
 
 	import type { MeResponse } from './api/me/+server';
+	import { authErrorFromParams, hasAuthParams, stripAuthParams } from '#lib/authRedirect';
 	import AuthPanel from './_components/AuthPanel.svelte';
 	import Drawer from './_components/Drawer.svelte';
 	import HeaderShell from './_components/HeaderShell.svelte';
@@ -27,22 +29,21 @@
 	// toggle and the collapsed edge tab flip it.
 	let drawerOpen = $state(false);
 
-	// Magic-link failure banner, straight off the redirect URL. Handles both our
-	// own `?auth=` flag from /auth/confirm and GoTrue's raw `?error_code=` params
-	// when it redirects straight to the site root.
-	let authError = $derived.by(() => {
-		const flag = page.url.searchParams.get('auth');
-		const code = page.url.searchParams.get('error_code');
-		if (code === 'otp_expired' || flag === 'expired') {
-			return 'That sign-in link has expired or was already used — request a new one.';
-		}
-		if (code || flag === 'error') {
-			return 'That sign-in link is invalid — request a new one.';
-		}
-		return null;
-	});
+	// Magic-link failure banner from `?auth=` / GoTrue `?error_code=` params —
+	// read once, then stripped from the URL (replaceState) so it can't persist
+	// or reappear (ticket 024 item 20).
+	let authError = $state<string | null>(null);
 
 	onMount(() => {
+		const params = new URLSearchParams(page.url.searchParams.toString());
+		authError = authErrorFromParams(params);
+		if (hasAuthParams(params)) {
+			const qs = stripAuthParams(params);
+			// Keep the hash fragment (CR PR #10 nit 14) — replaceState only.
+			void goto(`${page.url.pathname}${qs ? `?${qs}` : ''}${page.url.hash}`, {
+				replaceState: true
+			});
+		}
 		void loadMe();
 	});
 
@@ -61,6 +62,7 @@
 	function onSignedOut() {
 		me = { authenticated: false, user: null, profile: null };
 		showAuth = false;
+		authError = null; // a stale banner must not outlive the session (nit 14)
 	}
 
 	function openAuth() {
@@ -68,7 +70,18 @@
 	}
 
 	async function signOut() {
-		await fetch('/api/auth/signout', { method: 'POST' });
+		// Ticket 024 item 17: a failed signout must not claim success — only
+		// clear the local session when the server confirmed it.
+		try {
+			const res = await fetch('/api/auth/signout', { method: 'POST' });
+			if (!res.ok) {
+				authError = 'Sign-out failed — please try again.';
+				return;
+			}
+		} catch {
+			authError = 'Sign-out failed — network error, please try again.';
+			return;
+		}
 		onSignedOut();
 	}
 </script>

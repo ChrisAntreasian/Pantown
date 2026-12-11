@@ -11,6 +11,7 @@ import { sbFetch } from '#lib/server/supabase';
 import { isAdmin } from '#lib/server/admin';
 import { requireAdminSession, userRpc } from '#lib/server/session';
 import { rpcErrorStatus } from '#lib/server/errors';
+import { UUID_RE } from '#lib/uuid';
 import type { AdminRpcResult, AdminDistrictEconRow } from '#lib/admin';
 
 /** Econ fields accepted on POST — each optional; null clears to fallback. */
@@ -23,8 +24,6 @@ interface EconBody {
 	rent_yield_pct?: unknown;
 	volume_discount?: unknown;
 }
-
-const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
 /** null (clear) | non-negative safe integer — the shell's own validation. */
 function econInt(v: unknown): number | null | undefined {

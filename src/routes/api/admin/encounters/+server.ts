@@ -8,12 +8,13 @@
 import { json } from '@sveltejs/kit';
 import type { RequestHandler } from './$types';
 import { sbFetch } from '#lib/server/supabase';
-import { isAdmin, UUID_RE } from '#lib/server/admin';
+import { isAdmin } from '#lib/server/admin';
+	import { UUID_RE } from '#lib/uuid';
 import { requireAdminSession, userRpc } from '#lib/server/session';
 import { rpcErrorStatus } from '#lib/server/errors';
 import type { AdminEncounter, AdminRpcResult } from '#lib/admin';
+import { ISO_RE } from '#lib/server/iso';
 
-const ISO_RE = /^\d{4}-\d{2}-\d{2}([T ]\d{2}:\d{2}(:\d{2})?(\.\d+)?(Z|[+-]\d{2}:?\d{2})?)?$/;
 
 export const GET: RequestHandler = async ({ locals }) => {
 	const session = await requireAdminSession(locals, isAdmin);

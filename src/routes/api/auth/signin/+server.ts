@@ -5,6 +5,7 @@
 
 import { json } from '@sveltejs/kit';
 import type { RequestHandler } from './$types';
+import { SITE_URL } from '$app/env/private';
 
 const EMAIL_RE = /^[^@\s]+@[^@\s]+\.[^@\s]+$/;
 
@@ -21,12 +22,29 @@ export const POST: RequestHandler = async ({ request, locals }) => {
 		);
 	}
 
+	// Redirect origin (CR PR #10 f4): SITE_URL is the ONLY prod source. The
+	// request-url fallback is DEV-only; in prod a missing SITE_URL is a clear
+	// configuration error — never echo the (attacker-influencable) Host header
+	// into an emailed link. Malformed SITE_URL already fails at startup via
+	// the env schema.
+	let origin = SITE_URL;
+	if (!origin) {
+		if (!import.meta.env.DEV) {
+			console.error('[signin] SITE_URL is not configured — refusing to build redirect links');
+			return json(
+				{ success: false, error: 'server_misconfigured', message: 'SITE_URL is not set' },
+				{ status: 500 }
+			);
+		}
+		origin = new URL(request.url).origin;
+	}
+
 	const { error } = await locals.supabase.auth.signInWithOtp({
 		email,
 		options: {
 			shouldCreateUser: true,
 			// Local dev + allowed origins are configured in supabase/config.jsonc.
-			emailRedirectTo: new URL('/auth/confirm', request.url).toString()
+			emailRedirectTo: new URL('/auth/confirm', origin).toString()
 		}
 	});
 	if (error) {

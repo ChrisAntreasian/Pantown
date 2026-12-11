@@ -7,7 +7,7 @@
 import { json } from '@sveltejs/kit';
 import type { RequestHandler } from './$types';
 import { requireSession, userRpc } from '#lib/server/session';
-import { UUID_RE } from '#lib/server/uuid';
+import { UUID_RE } from '#lib/uuid';
 import type { CheckEncounterResult } from '#lib/encounters';
 
 export const POST: RequestHandler = async ({ params, locals }) => {

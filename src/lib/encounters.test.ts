@@ -9,7 +9,6 @@ import {
 	countdownLabel,
 	requirementLine,
 	requirementLines,
-	splitReward,
 	type CheckEncounterResult,
 	type CommissionInfo
 } from './encounters';
@@ -58,19 +57,6 @@ describe('requirementLines', () => {
 	it('is empty for missing/invalid specs', () => {
 		expect(requirementLines(null)).toEqual([]);
 		expect(requirementLines({ valid: false, error: 'invalid_params' })).toEqual([]);
-	});
-});
-
-describe('splitReward', () => {
-	it('integer floor split like the server', () => {
-		expect(splitReward(300, 2)).toEqual({ share: 150, remainder: 0 });
-		expect(splitReward(10, 3)).toEqual({ share: 3, remainder: 1 });
-		expect(splitReward(0, 5)).toEqual({ share: 0, remainder: 0 });
-	});
-	it('rejects non-integers and nonsense inputs', () => {
-		expect(() => splitReward(1.5, 2)).toThrowError(/integer math only/);
-		expect(() => splitReward(-1, 2)).toThrowError(/invalid inputs/);
-		expect(() => splitReward(10, 0)).toThrowError(/invalid inputs/);
 	});
 });
 

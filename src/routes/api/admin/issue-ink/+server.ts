@@ -13,9 +13,8 @@ import { isAdmin } from '#lib/server/admin';
 import { requireAdminSession, userRpc } from '#lib/server/session';
 import { rpcErrorStatus } from '#lib/server/errors';
 import { parseIssueColor } from '#lib/district-econ';
+import { UUID_RE } from '#lib/uuid';
 import type { AdminRpcResult } from '#lib/admin';
-
-const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
 export const POST: RequestHandler = async ({ request, locals }) => {
 	const session = await requireAdminSession(locals, isAdmin);
