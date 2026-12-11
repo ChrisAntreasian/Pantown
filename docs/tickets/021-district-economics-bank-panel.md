@@ -1,7 +1,7 @@
 ---
 id: 021
 title: District economics — bank-managed per-district rules (pixel cost, tax, rent yield, volume discounts) + bank panel colour picker
-status: open
+status: in-progress
 created: 2026-12-10
 depends-on: []
 user-gated: false

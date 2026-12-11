@@ -87,6 +87,20 @@ export type AdminRpcResult = {
 	encounter_id?: string;
 };
 
+/** A district row as the bank panel edits it (ticket 021 econ columns). */
+export interface AdminDistrictEconRow {
+	id: string;
+	name: string;
+	size: number;
+	zone_type: string;
+	pixel_cost: number | null;
+	reclaim_cost: number | null;
+	place_tax_pct: number | null;
+	reclaim_tax_pct: number | null;
+	rent_yield_pct: number | null;
+	volume_discount: import('./district-econ').VolumeDiscount | null;
+}
+
 // ---------------------------------------------------------------------------
 // Parameters (generic registry rendering)
 // ---------------------------------------------------------------------------

@@ -1,13 +1,19 @@
 // GET /api/districts/[id]/state — everything the viewer needs in one shot:
-// district, tunable params (public by design), pixel rows, and the SESSION
-// user's wallet (ticket 013: the ?user= identity claim is gone — the wallet is
-// fetched with the user's own token via get_wallet when signed in, null
-// otherwise).
+// district, its RESOLVED economic rates (ticket 021: district columns over
+// the global bank_parameters fallbacks — commit previews and tooltips follow
+// the district), pixel rows, and the SESSION user's wallet (ticket 013: the
+// ?user= identity claim is gone — the wallet is fetched with the user's own
+// token via get_wallet when signed in, null otherwise).
 
 import { json } from '@sveltejs/kit';
 import type { RequestHandler } from './$types';
 import { sbFetch, sbSelectAll } from '#lib/server/supabase';
 import { sessionUser, userRpc } from '#lib/server/session';
+import {
+	resolveDistrictRates,
+	type DistrictEconRow,
+	type GlobalEconDefaults
+} from '#lib/district-econ';
 import type {
 	CanvasParams,
 	CanvasState,
@@ -16,25 +22,58 @@ import type {
 	WalletInfo
 } from '#lib/canvas';
 
+/** District row incl. the ticket-021 econ columns (null = inherit global). */
+interface DistrictStateRow extends DistrictInfo {
+	pixel_cost: number | null;
+	reclaim_cost: number | null;
+	place_tax_pct: number | null;
+	reclaim_tax_pct: number | null;
+	rent_yield_pct: number | null;
+}
+
 export const GET: RequestHandler = async ({ params, locals }) => {
-	const districts = await sbSelectAll<DistrictInfo>(
+	const districts = await sbSelectAll<DistrictStateRow>(
 		'districts',
-		`id=eq.${params.id}&select=id,name,size,base_color,pixel_version`
+		`id=eq.${params.id}&select=id,name,size,base_color,pixel_version,pixel_cost,reclaim_cost,place_tax_pct,reclaim_tax_pct,rent_yield_pct`
 	);
 	if (districts.length === 0) {
 		return json({ error: 'district_not_found' }, { status: 404 });
 	}
-	const district = districts[0];
+	const row = districts[0];
 
+	// Global fallbacks (public-read bank_parameters, 002 transparency).
 	const paramRows = await sbFetch(
-		`bank_parameters?select=key,value_integer&key=in.(pixel_ink_cost,place_tax_percent,reclaim_tax_percent)`
+		`bank_parameters?select=key,value_integer&key=in.(pixel_ink_cost,place_tax_percent,reclaim_tax_percent,rent_yield_percent)`
 	).then((r) => r.json() as Promise<{ key: string; value_integer: number }[]>);
 	const paramMap = new Map(paramRows.map((r) => [r.key, r.value_integer]));
-	const tunables: CanvasParams = {
+	const globals: GlobalEconDefaults = {
 		pixel_ink_cost: paramMap.get('pixel_ink_cost') ?? 0,
 		place_tax_percent: paramMap.get('place_tax_percent') ?? 0,
-		reclaim_tax_percent: paramMap.get('reclaim_tax_percent') ?? 0
+		reclaim_tax_percent: paramMap.get('reclaim_tax_percent') ?? 0,
+		rent_yield_percent: paramMap.get('rent_yield_percent') ?? 0
 	};
+
+	// Resolved per-district rates — what previews/charge will use (ticket 021
+	// task 5: the district's current rates ride the existing state route).
+	const rates = resolveDistrictRates(
+		{
+			pixel_cost: row.pixel_cost,
+			reclaim_cost: row.reclaim_cost,
+			place_tax_pct: row.place_tax_pct,
+			reclaim_tax_pct: row.reclaim_tax_pct,
+			rent_yield_pct: row.rent_yield_pct,
+			volume_discount: null
+		},
+		globals
+	);
+	const tunables: CanvasParams = {
+		pixel_ink_cost: rates.pixel_cost,
+		place_tax_percent: rates.place_tax_pct,
+		reclaim_tax_percent: rates.reclaim_tax_pct,
+		reclaim_fee: rates.reclaim_cost
+	};
+
+	const { pixel_cost: _p, reclaim_cost: _r, place_tax_pct: _pt, reclaim_tax_pct: _rt, rent_yield_pct: _ry, ...district } = row;
 
 	const pixels = await sbSelectAll<PixelRow>(
 		'pixels',
