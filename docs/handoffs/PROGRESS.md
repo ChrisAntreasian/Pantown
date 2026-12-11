@@ -327,3 +327,10 @@ re-fetch, server-wins prune reconciled against ticket 019's soft buffer
 (`test/live-verification.mjs`): ~400ms latency, atomic same-cell race with
 refund, 32-commit load monotone, realtime-down fallback REST-intact. Gates:
 check 0 errors, 249/249 tests, `db reset` clean (re-verified by manager).
+
+## 2026-12-14 — PR #9 (011) merged at user's go-ahead, worktree cleaned
+
+Merged merge-commit `99dd2d2` after CR + fix rounds (`1ebdc67`, `656ed06`); M1 doc
+wording (AGENTS.md/architecture.md realtime decision) approved by omission at merge.
+Worktree removed (clean), local + remote branch deleted. Queue next: 024 (hardening
+minors/nits — deps satisfied).
