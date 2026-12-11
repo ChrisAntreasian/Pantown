@@ -130,3 +130,5 @@ districts, CSS ink jars (fill = deployed/total), server-persisted favourites.
 
 **Commits**: `f1ede18` (branch `ticket/020-drawer-jars-favorites`, PR #8
 against `main`).
+
+- Follow-up (fix pass, CR PR #8 finding 14): design §6 district cards (owner/revenue/pixel-count/fill state) remain only partially surfaced in the drawer — full card treatment is tracked for the district-popup/map work, not the drawer stub.
