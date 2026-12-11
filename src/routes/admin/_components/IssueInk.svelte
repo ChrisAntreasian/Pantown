@@ -1,16 +1,16 @@
 <script lang="ts">
 	import { onMount } from 'svelte';
-	// Bank panel ink issuance (tickets 021, 023): issue any amount of ink to
-	// any player in an ARBITRARY colour — free hex input + live preview swatch
-	// + palette quick-picks — optionally naming the colour for everyone (the
-	// global colour_names registry: jar labels / tooltips, ticket 023).
+	// Bank panel ink issuance: issue any amount of ink to any player in an
+	// ARBITRARY colour — free hex input + live preview swatch + palette
+	// quick-picks — optionally naming the colour for everyone (the global
+	// colour_names registry: jar labels / tooltips).
 	// POST -> /api/admin/issue-ink -> admin_issue_ink.
 	import { parseIssueColor } from '#lib/district-econ';
 	import { PALETTE } from '#lib/canvas';
 	import type { ProfileInfo } from '#lib/canvas';
 	import type { AdminRpcResult } from '#lib/admin';
 
-	// Registry row as served by GET /api/colour-names (ticket 023).
+	// Registry row as served by GET /api/colour-names.
 	interface ColourNameRow {
 		color_hex: string;
 		name: string;
@@ -30,7 +30,7 @@
 
 	const normalized = $derived(parseIssueColor(color));
 	const previewColor = $derived(normalized !== null ? `#${normalized}` : 'transparent');
-	// Current registry name for the picked colour (ticket 023), if any.
+	// Current registry name for the picked colour, if any.
 	const currentName = $derived(
 		normalized !== null ? (registry.find((r) => r.color_hex === normalized)?.name ?? null) : null
 	);

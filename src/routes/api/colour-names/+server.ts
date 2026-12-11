@@ -1,7 +1,7 @@
-// GET /api/colour-names (ticket 023) — the global banker-set colour-name
-// registry for jar labels / pixel tooltips. Public read (harmless game data,
-// like district names); writes happen ONLY inside admin_issue_ink, so there
-// is no write route here by design.
+// GET /api/colour-names — the global banker-set colour-name registry for jar
+// labels / pixel tooltips. Public read (harmless game data, like district
+// names); writes happen ONLY inside admin_issue_ink, so there is no write
+// route here by design.
 
 import { json } from '@sveltejs/kit';
 import type { RequestHandler } from './$types';

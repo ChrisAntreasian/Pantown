@@ -1,11 +1,11 @@
-// POST /api/admin/issue-ink (tickets 021, 023). Session gate: 401/403 from
-// the SESSION identity. Body { profile_id, amount, color_hex, note?,
-// color_name? } — the colour is ARBITRARY 6-hex (not just palette entries;
-// the banker may even issue black/white, which players cannot). color_name
-// is optional (ticket 023): a 1-64 char banker-set name upserted into the
-// colour_names registry. Calls admin_issue_ink with the user's access token
-// and p_admin_id = session user (in-SQL admin + identity binding = the
-// authority; the RPC re-validates everything).
+// POST /api/admin/issue-ink. Session gate: 401/403 from the SESSION identity.
+// Body { profile_id, amount, color_hex, note?, color_name? } — the colour is
+// ARBITRARY 6-hex (not just palette entries; the banker may even issue
+// black/white, which players cannot). color_name is optional: a 1-64 char
+// banker-set name upserted into the colour_names registry. Calls
+// admin_issue_ink with the user's access token and p_admin_id = session user
+// (in-SQL admin + identity binding = the authority; the RPC re-validates
+// everything).
 
 import { json } from '@sveltejs/kit';
 import type { RequestHandler } from './$types';
@@ -54,8 +54,8 @@ export const POST: RequestHandler = async ({ request, locals }) => {
 		);
 	}
 
-	// Colour name (ticket 023): optional; when present must be a non-empty
-	// string of at most 64 characters (server-side mirror of the RPC guard).
+	// Colour name: optional; when present must be a non-empty string of at
+	// most 64 characters (server-side mirror of the RPC guard).
 	let colorName: string | null = null;
 	if (body.color_name !== undefined && body.color_name !== null) {
 		if (typeof body.color_name !== 'string') {
