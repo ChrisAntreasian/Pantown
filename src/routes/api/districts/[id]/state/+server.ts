@@ -95,6 +95,7 @@ export const GET: RequestHandler = async ({ params, locals }) => {
 	// auth.uid() binding check is live even though the id matches by
 	// construction (defence in depth).
 	let wallet: WalletInfo | null = null;
+	let walletDegraded = false;
 	const user = sessionUser(locals.user);
 	if (user && locals.supabase) {
 		const called = await userRpc<{ success: boolean; ink?: number; tokens?: number }>(
@@ -105,15 +106,16 @@ export const GET: RequestHandler = async ({ params, locals }) => {
 		if ('result' in called && called.result.success) {
 			wallet = { ink: called.result.ink ?? 0, tokens: called.result.tokens ?? 0 };
 		} else if ('result' in called) {
-			// Ticket 024 item 11: a signed-in user with a failing wallet RPC
-			// used to degrade to `wallet: null` in total silence — log it
-			// (transport failures are already logged inside userRpc).
+			// Ticket 024 item 11 + CR PR #10 nit 17: log the failure AND tell
+			// the client it happened, so wallet:null is never silently read as
+			// "signed out".
+			walletDegraded = true;
 			console.error(
 				`[district-state] get_wallet failed for ${user.id} (${params.id})`
 			);
 		}
 	}
 
-	const state: CanvasState = { district, params: tunables, pixels, wallet };
+	const state: CanvasState = { district, params: tunables, pixels, wallet, walletDegraded };
 	return json(state);
 };

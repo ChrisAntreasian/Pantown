@@ -8,6 +8,7 @@ import {
 	adminDenied,
 	requireAdminSession,
 	requireSession,
+	rpcTransportStatus,
 	sessionUser,
 	unauthorized,
 	userRpc,
@@ -82,6 +83,24 @@ describe('userRpc', () => {
 		const got = await userRpc(client, 'place_pixel', {});
 		expect('error' in got).toBe(true);
 		if ('error' in got) expect(got.error.status).toBe(502);
+	});
+});
+
+describe('rpcTransportStatus (narrowed per CR PR #10 f9)', () => {
+	it('maps GoTrue auth-class messages to 401', () => {
+		expect(rpcTransportStatus('Auth session missing!')).toBe(401);
+		expect(rpcTransportStatus('JWT expired')).toBe(401);
+		expect(rpcTransportStatus('Invalid Refresh Token: refresh_token_not_found')).toBe(401);
+		expect(rpcTransportStatus('otp_expired')).toBe(401);
+		expect(rpcTransportStatus('Token is not valid')).toBe(401);
+		expect(rpcTransportStatus('session expired, please sign in again')).toBe(401);
+	});
+
+	it('keeps 502-class messages at 502 — a bare "token" must not misclassify', () => {
+		expect(rpcTransportStatus('Failed to fetch')).toBe(502);
+		expect(rpcTransportStatus('connection timeout')).toBe(502);
+		expect(rpcTransportStatus('token bucket is full')).toBe(502);
+		expect(rpcTransportStatus('PostgREST 500: statement timeout')).toBe(502);
 	});
 });
 

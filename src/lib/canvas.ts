@@ -35,8 +35,6 @@ export const PALETTE_COLOR_NAMES: Readonly<Record<string, string>> = {
 	f4e7ce: 'cream'
 };
 
-const HEX_RE = /^[0-9A-Fa-f]{6}$/;
-
 /**
  * Advisory place/reclaim tax preview — mirrors public.compute_tax:
  * integer floor division of cost * percent / 100. Never negative.
@@ -151,6 +149,9 @@ export interface CanvasState {
 	params: CanvasParams;
 	pixels: PixelRow[];
 	wallet: WalletInfo | null;
+	/** True when a signed-in viewer's wallet RPC failed (wallet:null then
+	 * means "degraded", not "signed out") — CR PR #10 nit 17. */
+	walletDegraded?: boolean;
 }
 
 export interface ProfileInfo {

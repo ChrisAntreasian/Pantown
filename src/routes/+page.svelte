@@ -7,6 +7,7 @@
 	import { page } from '$app/state';
 
 	import type { MeResponse } from './api/me/+server';
+	import { authErrorFromParams, hasAuthParams, stripAuthParams } from '#lib/authRedirect';
 	import AuthPanel from './_components/AuthPanel.svelte';
 	import Drawer from './_components/Drawer.svelte';
 	import HeaderShell from './_components/HeaderShell.svelte';
@@ -28,28 +29,20 @@
 	// toggle and the collapsed edge tab flip it.
 	let drawerOpen = $state(false);
 
-	// Magic-link failure banner, straight off the redirect URL. Handles both our
-	// own `?auth=` flag from /auth/confirm and GoTrue's raw `?error_code=` params
-	// when it redirects straight to the site root. Ticket 024 item 20: read ONCE
-	// into state and strip the params (replaceState), so the banner can't
-	// persist or reappear on refresh/back.
+	// Magic-link failure banner from `?auth=` / GoTrue `?error_code=` params —
+	// read once, then stripped from the URL (replaceState) so it can't persist
+	// or reappear (ticket 024 item 20).
 	let authError = $state<string | null>(null);
 
 	onMount(() => {
 		const params = new URLSearchParams(page.url.searchParams.toString());
-		const flag = params.get('auth');
-		const code = params.get('error_code');
-		if (code === 'otp_expired' || flag === 'expired') {
-			authError = 'That sign-in link has expired or was already used — request a new one.';
-		} else if (code || flag === 'error') {
-			authError = 'That sign-in link is invalid — request a new one.';
-		}
-		if (flag !== null || code !== null) {
-			const clean = new URLSearchParams(params);
-			clean.delete('auth');
-			clean.delete('error_code');
-			const qs = clean.toString();
-			void goto(`${page.url.pathname}${qs ? `?${qs}` : ''}`, { replaceState: true });
+		authError = authErrorFromParams(params);
+		if (hasAuthParams(params)) {
+			const qs = stripAuthParams(params);
+			// Keep the hash fragment (CR PR #10 nit 14) — replaceState only.
+			void goto(`${page.url.pathname}${qs ? `?${qs}` : ''}${page.url.hash}`, {
+				replaceState: true
+			});
 		}
 		void loadMe();
 	});
@@ -69,6 +62,7 @@
 	function onSignedOut() {
 		me = { authenticated: false, user: null, profile: null };
 		showAuth = false;
+		authError = null; // a stale banner must not outlive the session (nit 14)
 	}
 
 	function openAuth() {

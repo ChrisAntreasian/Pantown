@@ -18,11 +18,11 @@ if (import.meta.env.DEV) {
 	}
 }
 
-// Content-Security-Policy (ticket 024): the app only loads same-origin
-// assets; the only external endpoints are the Supabase stack (HTTP + Realtime
-// websocket) and the tile RPCs on our own origin. Applied in production only
-// — dev needs Vite's HMR websocket and inline script injection. 'unsafe-inline'
-// for styles because Svelte emits component <style> blocks inline.
+// Content-Security-Policy (ticket 024): same-origin assets plus the Supabase
+// stack (HTTP + Realtime ws); prod-only (dev needs Vite HMR), with
+// 'unsafe-inline' styles because Svelte emits component styles inline.
+// TODO (CR PR #10 nit 19): prod-only header never smoke-tested against a
+// real prod build — verify before first deploy (recorded in ticket 024).
 const WS_ORIGIN = SUPABASE_URL.replace(/^http/, 'ws');
 const CSP = [
 	"default-src 'self'",

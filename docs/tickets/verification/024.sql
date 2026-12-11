@@ -24,7 +24,10 @@
 --   6. buy_ink: banker-parameterized amount cap + int4-overflow guard return
 --      clean errors, normal buys still work;
 --   7. get_ledger: p_before_id cursor pages without overlap; new signature
---      granted to authenticated only.
+--      granted to authenticated only;
+--   8. (CR PR #10 fix pass) validator combined-reward ceiling, boss GUC reset,
+--      forfeit-state columns no longer publicly readable + get_onboarding is
+--      SECURITY DEFINER, and admin_set_parameter rejects 0 for the 024 knobs.
 -- ============================================================================
 
 \set ON_ERROR_STOP on
@@ -78,6 +81,15 @@ begin
     raise exception 'CHECK FAILED [1c]: validator rejected a good spec: %', v_msg;
   end if;
   raise notice 'OK [1c]: a good spec still validates';
+
+  -- CR PR #10 f1: per-field ceilings passed but the int4 ADD overflowed
+  -- ({2147483647, 1}); the combined numeric sum must return a message.
+  v_msg := public.validate_commission_params(
+    '{"kind":"composition","zones":[{"zone":"nw","min_cells":{"ff0000":"12"}}],"reward":{"ink":2147483647,"tokens":1}}'::jsonb);
+  if v_msg is null then
+    raise exception 'CHECK FAILED [1d]: validator accepted an overflow-combined reward';
+  end if;
+  raise notice 'OK [1d]: combined reward overflow returns a message, not an exception: %', v_msg;
 end;
 $$;
 
@@ -275,6 +287,13 @@ begin
   end if;
   raise notice 'OK [4a]: resolve_boss_event sets faucet.boss_event';
 
+  -- CR PR #10 f2: the transaction-local GUC must be turned back off after the
+  -- district loop, so later deletes in the same transaction still forfeit.
+  if strpos(v_def, 'off') = 0 then
+    raise exception 'CHECK FAILED [4d]: resolve_boss_event never resets the boss-event GUC';
+  end if;
+  raise notice 'OK [4d]: resolve_boss_event resets faucet.boss_event after the transform';
+
   -- boss-mode delete: no forfeiture accounting. (Session GUC here; inside
   -- resolve_boss_event it is transaction-local via set_config(..., true).)
   insert into public.pixels (district_id, x, y, color_hex, owner_profile_id, ink_cost)
@@ -302,9 +321,23 @@ end;
 $$;
 
 -- ---------------------------------------------------------------------------
--- 5. profiles column grants (item 6): client roles cannot read is_admin;
---    granted public columns still readable; get_onboarding still works.
+-- 5. profiles column grants (item 6 + CR PR #10 f3): client roles cannot
+--    read is_admin OR the forfeit-state columns; granted public columns
+--    still readable; get_onboarding (now SECURITY DEFINER) still works.
 -- ---------------------------------------------------------------------------
+do $$
+declare
+  v_def boolean;
+begin
+  select prosecdef into v_def from pg_proc
+   where proname = 'get_onboarding' and pronamespace = 'public'::regnamespace;
+  if not coalesce(v_def, false) then
+    raise exception 'CHECK FAILED [5c]: get_onboarding is not SECURITY DEFINER';
+  end if;
+  raise notice 'OK [5c-pre]: get_onboarding is SECURITY DEFINER';
+end;
+$$;
+
 set role authenticated;
 
 do $$
@@ -316,6 +349,23 @@ begin
     null;
   end;
   raise notice 'OK [5a]: authenticated cannot read profiles.is_admin';
+end;
+$$;
+
+-- CR PR #10 f3: the forfeit-state columns left the public column grant too.
+do $$
+declare
+  v_col text;
+begin
+  foreach v_col in array array['home_base_ink_drawn', 'home_base_benefits_forfeited'] loop
+    begin
+      execute format('select %I from public.profiles limit 1', v_col);
+      raise exception 'CHECK FAILED [5a]: % still readable by authenticated', v_col;
+    exception when insufficient_privilege then
+      null;
+    end;
+  end loop;
+  raise notice 'OK [5a]: forfeit-state columns no longer readable by authenticated';
 end;
 $$;
 
@@ -336,7 +386,10 @@ begin
   if not (v_result->>'success')::boolean then
     raise exception 'CHECK FAILED [5c]: get_onboarding broke under the column grants: %', v_result;
   end if;
-  raise notice 'OK [5c]: get_onboarding works under column-level grants';
+  if not (v_result ? 'base_ink_drawn') or not (v_result ? 'benefits_forfeited') then
+    raise exception 'CHECK FAILED [5c]: get_onboarding lost the forfeiture fields: %', v_result;
+  end if;
+  raise notice 'OK [5c]: get_onboarding (SECURITY DEFINER) works and still reports forfeiture state';
 end;
 $$;
 
@@ -429,6 +482,46 @@ begin
     raise exception 'CHECK FAILED [7c]: cursor returned no second page';
   end if;
   raise notice 'OK [7b/7c]: p_before_id pages cleanly, no overlap';
+end;
+$$;
+
+-- ---------------------------------------------------------------------------
+-- 8. CR PR #10 f8: admin_set_parameter rejects 0 for the ticket-024 knobs
+--    (consumed as strict positives); other parameters keep the 005
+--    non-negative rule.
+-- ---------------------------------------------------------------------------
+do $$
+declare
+  v_p      uuid := '00000000-0000-4000-8000-000000000e24';
+  v_old    integer;
+  v_result jsonb;
+begin
+  update public.profiles set is_admin = true where id = v_p;
+
+  v_result := public.admin_set_parameter(v_p, 'rent_catchup_max_windows', 0);
+  if (v_result->>'success')::boolean
+     or v_result->>'error' is distinct from 'invalid_value' then
+    raise exception 'CHECK FAILED [8a]: zero accepted for rent_catchup_max_windows: %', v_result;
+  end if;
+
+  v_result := public.admin_set_parameter(v_p, 'buy_ink_max_amount', 0);
+  if (v_result->>'success')::boolean
+     or v_result->>'error' is distinct from 'invalid_value' then
+    raise exception 'CHECK FAILED [8b]: zero accepted for buy_ink_max_amount: %', v_result;
+  end if;
+
+  -- a non-024 knob still accepts 0 under the 005 rule
+  select value_integer into v_old from public.bank_parameters
+   where key = 'place_tax_percent';
+  v_result := public.admin_set_parameter(v_p, 'place_tax_percent', 0);
+  if not (v_result->>'success')::boolean then
+    raise exception 'CHECK FAILED [8c]: non-024 knob zero rejected: %', v_result;
+  end if;
+  update public.bank_parameters set value_integer = v_old
+   where key = 'place_tax_percent';
+
+  update public.profiles set is_admin = false where id = v_p;
+  raise notice 'OK [8a-c]: 024 knobs reject 0; other knobs keep the 005 rule';
 end;
 $$;
 

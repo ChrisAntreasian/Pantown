@@ -34,24 +34,34 @@ export async function sbFetch(path: string, init: RequestInit = {}): Promise<Res
 }
 
 /**
- * SELECT with pagination: PostgREST caps responses at api.max_rows (1000
- * locally), so walk offset/limit windows until a short page arrives. Hitting
- * `cap` without a short page means the set is TRUNCATED — throw rather than
- * silently return an incomplete pixel set (ticket 024 item 14).
+ * Walk offset/limit pages until a short page arrives (complete set) or the
+ * walk passes `cap` (truncated -> throw). A full page AT exactly `cap` is not
+ * truncation — one extra probe page decides (CR PR #10 f5).
  */
-export async function sbSelectAll<T>(table: string, query: string, cap = 10000): Promise<T[]> {
+export async function sbSelectAllPaged<T>(
+	fetchPage: (offset: number, limit: number) => Promise<T[]>,
+	cap = 10000
+): Promise<T[]> {
 	const pageSize = 1000;
 	const out: T[] = [];
-	for (let offset = 0; offset < cap; offset += pageSize) {
-		const res = await sbFetch(
-			`${table}?${query}&limit=${pageSize}&offset=${offset}`,
-			{ headers: { prefer: 'count=none' } }
-		);
-		const rows = (await res.json()) as T[];
+	for (let offset = 0; offset <= cap; offset += pageSize) {
+		const rows = await fetchPage(offset, pageSize);
 		out.push(...rows);
 		if (rows.length < pageSize) return out; // short page — complete set
 	}
-	throw new Error(`sbSelectAll: ${table} result truncated at cap ${cap}`);
+	throw new Error(`sbSelectAll: result truncated past cap ${cap}`);
+}
+
+/** SELECT with pagination past PostgREST's api.max_rows cap; throws rather
+ * than serving an incomplete set silently (ticket 024 item 14). */
+export async function sbSelectAll<T>(table: string, query: string, cap = 10000): Promise<T[]> {
+	return sbSelectAllPaged<T>(
+		(offset, limit) =>
+			sbFetch(`${table}?${query}&limit=${limit}&offset=${offset}`, {
+				headers: { prefer: 'count=none' }
+			}).then((res) => res.json() as Promise<T[]>),
+		cap
+	);
 }
 
 /** Call a Postgres function through PostgREST (service_role). */

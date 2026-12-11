@@ -21,17 +21,16 @@
 --   6. profiles_public_read exposed is_admin publicly — admin enumeration.
 --   7. buy_ink unbounded amount → raw int4 overflow error.
 --   8. get_ledger clamped at 500 rows with no cursor.
+--
+-- The 2026-12-15 CR (PR #10) fix pass is folded in here — look for
+-- "CR PR #10" markers inline. Migration not yet merged/applied anywhere but
+-- local, so in-place edits are safe (nothing shipped to main).
 -- ============================================================================
 
 -- ---------------------------------------------------------------------------
--- Item 5 (+1): ONE shared commission-spec validator. validate_commission_params
--- (010) was already the door validator; 008's engine kept a drifted, cast-heavy
--- copy. commission_progress now calls THIS function (recreated below), so the
--- door and the engine cannot drift. Hardened here for item 1: every integer
--- check goes through a regex + numeric comparison — NO ::integer cast can
--- raise, so a bad authored row yields invalid_params instead of aborting the
--- sweep. Numeric also removes the int4-overflow trap ('99999999999' passes
--- '^[0-9]+$' but ::integer would raise 22003).
+-- Item 5 (+1): ONE shared commission-spec validator — 010's door function,
+-- hardened (item 1) so no ::integer cast can raise. commission_progress now
+-- calls it, so the door and the engine cannot drift.
 -- ---------------------------------------------------------------------------
 create or replace function public.validate_commission_params(p_params jsonb)
 returns text
@@ -100,13 +99,19 @@ begin
         or (v_reward->>'tokens') !~ '^[0-9]+$')) then
     return 'reward ink/tokens must be non-negative integers';
   end if;
-  -- int4 ceiling, numeric-compared (024): 'reward' values fit downstream casts.
+  -- int4 ceilings, numeric-compared (024): per-field AND the combined
+  -- ink+tokens sum — {2147483647, 1} passes per-field but overflowed the
+  -- downstream int4 add (CR PR #10 f1).
   if coalesce((v_reward->>'ink')::numeric, 0) > 2147483647
      or coalesce((v_reward->>'tokens')::numeric, 0) > 2147483647 then
     return 'reward ink/tokens must fit in a 32-bit integer';
   end if;
-  if coalesce((v_reward->>'ink')::integer, 0)
-     + coalesce((v_reward->>'tokens')::integer, 0) = 0 then
+  if coalesce((v_reward->>'ink')::numeric, 0)
+     + coalesce((v_reward->>'tokens')::numeric, 0) > 2147483647 then
+    return 'reward ink + tokens combined must fit in a 32-bit integer';
+  end if;
+  if coalesce((v_reward->>'ink')::numeric, 0)
+     + coalesce((v_reward->>'tokens')::numeric, 0) = 0 then
     return 'reward must pay something (ink + tokens > 0)';
   end if;
 
@@ -120,13 +125,9 @@ end;
 $$;
 
 -- ---------------------------------------------------------------------------
--- Item 1+5: commission_progress rebuilt on the shared validator. The inline
--- spec checks (and their raising ::integer casts) are gone; validation is
--- validate_commission_params's job now, and its messages surface as
--- invalid_params. Everything after validation is cast-safe by construction:
--- min_cells/reward passed the regex+numeric guards, and v_counts values are
--- count() aggregates. Bad authored data can no longer abort advance_encounters
--- for the whole city.
+-- Item 1+5: commission_progress rebuilt on the shared validator; everything
+-- after validation is cast-safe by construction, so a bad authored row can
+-- no longer abort advance_encounters for the whole city.
 -- ---------------------------------------------------------------------------
 create or replace function public.commission_progress(p_encounter_id uuid)
 returns jsonb
@@ -173,8 +174,8 @@ begin
       'message', 'the target district no longer exists');
   end if;
 
-  -- THE ONE VALIDATOR (024 item 5): door (010) and engine agree by
-  -- construction. Returns a reason or null; never raises (024 item 1).
+  -- ONE VALIDATOR (024 item 5): door (010) and engine agree by construction.
+  -- Returns a reason or null; never raises (024 item 1).
   v_err := public.validate_commission_params(v_enc.params);
   if v_err is not null then
     return jsonb_build_object('valid', false, 'error', 'invalid_params',
@@ -243,21 +244,14 @@ end;
 $$;
 
 -- ---------------------------------------------------------------------------
--- Item 3+4: accrue_rent — bounded catch-up + loud treasury failure.
---   * treasury row missing -> raise (was: silent NULL comparisons, payouts
---     recorded against a treasury that does not exist);
---   * settle the last completed window, then walk backwards over unsettled
---     windows up to rent_catchup_max_windows, so a missed sweep pays on the
---     next tick instead of never;
---   * an exactly-settled window ends the walk; a window OVERLAPPING any
---     settled rent_periods row is skipped — an interval retune can never
---     double-pay an overlapping bucket.
--- Per-window settlement math is unchanged from 20261210120000 (per-district
--- yields, integer floor, deterministic order, skip-and-log shortfalls).
+-- Item 3+4: accrue_rent — bounded catch-up over unsettled windows (knob
+-- rent_catchup_max_windows), overlap guard against interval-retune
+-- double-pay, and a missing treasury row raises instead of NULL accrual.
+-- Per-window settlement math is unchanged from 20261210120000.
 -- ---------------------------------------------------------------------------
 insert into public.bank_parameters (key, description, value_type, value_integer) values
   ('rent_catchup_max_windows',
-   'PLACEHOLDER: how many past accrual windows one accrue_rent() run will walk back over when it finds unsettled gaps (0 = feature off is rejected; banker knob, ticket 024).',
+   'How many past accrual windows one accrue_rent() run walks back over when it finds unsettled gaps. Must be >= 1 — zero is rejected by admin_set_parameter (banker knob, ticket 024).',
    'integer', 24)
 on conflict (key) do nothing;
 
@@ -283,6 +277,7 @@ declare
   v_w_total    integer;
   v_w_paid     integer;
   v_w_skipped  integer;
+  v_upd        integer;
   rec          record;
 begin
   -- Serialize concurrent runs before anything else (cheap: one lock row).
@@ -298,11 +293,13 @@ begin
   end if;
 
   -- Lock the treasury for the whole run: v_remaining is authoritative until
-  -- commit, and the guarded UPDATE below can therefore never overdraw.
-  -- Ticket 024 item 4: a MISSING row is a configuration fault — fail loudly
-  -- instead of accruing against a NULL balance.
+  -- commit, and the guarded UPDATE below can therefore never overdraw. A
+  -- MISSING row is a configuration fault — fail loudly (024 item 4).
+  -- bank_treasury is a single-row table keyed by a boolean PK (002), always
+  -- true; `id = true` stated plainly instead of a bare boolean predicate
+  -- (CR PR #10 nit 10).
   select tokens into v_remaining
-    from public.bank_treasury where id
+    from public.bank_treasury where id = true
     for update;
   if not found then
     raise exception 'bank_treasury row missing — rent cannot accrue';
@@ -398,11 +395,16 @@ begin
         end loop;
 
       if v_w_total > 0 then
-        -- Treasury drawdown — guard re-asserted even though the lock makes it
-        -- provably safe (defence in depth; the CHECK forbids negative anyway).
+        -- Treasury drawdown — guard re-asserted under the lock (provably safe
+        -- today) but made LOUD if it ever misses (CR PR #10 nit 11).
         update public.bank_treasury
            set tokens = tokens - v_w_total
-         where id and tokens >= v_w_total;
+         where id = true and tokens >= v_w_total;
+
+        get diagnostics v_upd = row_count;
+        if v_upd = 0 then
+          raise exception 'treasury drawdown guard tripped: % tokens requested, row missing or short', v_w_total;
+        end if;
 
         -- Bank-side ledger row (profile_id NULL = bank-side movement, 002
         -- convention): rent rows "reference the treasury" via this payout row.
@@ -440,14 +442,10 @@ end;
 $$;
 
 -- ---------------------------------------------------------------------------
--- Item 2 (DECISION, recorded): boss-event pixel deletes are NOT forfeitures.
--- Forfeiture (principle 9) exists for ink a player RECLAIMS from their own
--- home base; a boss storm deleting cells is an attack, not a draw — charging
--- the victim's forfeiture meter for it was an undesigned interaction.
--- Mechanism: resolve_boss_event sets a transaction-local GUC
--- (faucet.boss_event = 'on') before it touches pixels, and
--- track_base_ink_drawn skips accounting entirely while it is set. Reclaim and
--- every other delete path are untouched.
+-- Item 2 (DECISION, recorded): boss-event pixel deletes are attacks, not
+-- reclaims — they do NOT trigger forfeiture accounting. Mechanism:
+-- resolve_boss_event sets a transaction-local GUC (faucet.boss_event = 'on')
+-- and track_base_ink_drawn skips while it is set; reclaim is untouched.
 -- ---------------------------------------------------------------------------
 create or replace function public.track_base_ink_drawn()
 returns trigger
@@ -489,17 +487,14 @@ end;
 $$;
 
 -- ---------------------------------------------------------------------------
--- Item 6: profiles.is_admin was publicly readable (RLS policy
--- profiles_public_read + table-level SELECT) — anyone could enumerate admins.
--- Column-level grants now expose the public world info (id, display name,
--- home base + the forfeiture state the owning player already sees in their
--- own onboarding) and NOT is_admin. The policy stays (defence in depth for
--- the granted columns); server routes read profiles with the service key and
--- are unaffected.
+-- Item 6: profiles.is_admin was publicly readable (RLS policy + table
+-- SELECT) — admin enumeration. Table SELECT revoked; column grants expose
+-- only (id, display_name, home_district_id). The forfeit-state columns are
+-- dropped from the public grant too (CR PR #10 f3) — get_onboarding reads
+-- them under SECURITY DEFINER. RLS policy kept as defence in depth.
 -- ---------------------------------------------------------------------------
 revoke select on public.profiles from anon, authenticated;
-grant select (id, display_name, home_district_id,
-              home_base_ink_drawn, home_base_benefits_forfeited)
+grant select (id, display_name, home_district_id)
   on public.profiles to anon, authenticated;
 
 -- ---------------------------------------------------------------------------
@@ -510,7 +505,7 @@ grant select (id, display_name, home_district_id,
 -- ---------------------------------------------------------------------------
 insert into public.bank_parameters (key, description, value_type, value_integer) values
   ('buy_ink_max_amount',
-   'PLACEHOLDER: largest single buy_ink amount the bank will sell (ticket 024 overflow guard; the amount*price product is additionally int4-guarded).',
+   'Largest single buy_ink amount the bank will sell. Must be >= 1 — zero is rejected by admin_set_parameter (ticket 024 overflow guard; the amount*price product is additionally int4-guarded).',
    'integer', 1000000)
 on conflict (key) do nothing;
 
@@ -659,20 +654,18 @@ $$;
 revoke all on function public.get_ledger(uuid, integer, bigint) from public, anon;
 grant execute on function public.get_ledger(uuid, integer, bigint) to authenticated;
 
--- get_onboarding read `select * from profiles`, which the column grants above
--- now refuse (is_admin). Recreated with an explicit column list — same
--- invoker + identity-binding design, same response shape; only the columns it
--- touches are named.
+-- get_onboarding reads the forfeit-state columns that are no longer publicly
+-- granted (CR PR #10 f3): SECURITY DEFINER, with the same in-function
+-- identity binding as before. Same response shape; explicit column list.
 create or replace function public.get_onboarding(p_user_id uuid)
 returns jsonb
 language plpgsql
 stable
-security invoker
+security definer
 set search_path = public, pg_temp
 as $$
 declare
-  -- Scalars, not a profiles record: INTO-record assigns BY POSITION, so a
-  -- column subset would misalign (ticket 024 verification caught this).
+  -- Scalars, not a profiles record: INTO-record assigns BY POSITION.
   v_profile_id      uuid;
   v_display_name    text;
   v_home_district   uuid;
@@ -694,8 +687,8 @@ begin
       'error', 'forbidden', 'message', 'may only view your own onboarding');
   end if;
 
-  -- Explicit columns (ticket 024 item 6): profiles is column-granted to
-  -- client roles without is_admin; `select *` would be refused.
+  -- Explicit columns: profiles is only column-granted to client roles
+  -- (ticket 024 item 6); `select *` would be refused.
   select p.id, p.display_name, p.home_district_id,
          p.home_base_ink_drawn, p.home_base_benefits_forfeited
     into v_profile_id, v_display_name, v_home_district, v_base_drawn, v_benefits_gone
@@ -944,6 +937,11 @@ begin
       'id', v_did, 'name', v_dname, 'affected', v_affected);
   end loop;
 
+  -- CR PR #10 f2: the GUC is transaction-local, so turn it back off once the
+  -- transform is done — later pixel deletions in the SAME transaction must
+  -- still count as forfeitures.
+  perform set_config('faucet.boss_event', 'off', true);
+
   -- Total ink lost = sum over ALL boss_transform rows for this encounter
   -- (integer; one row per affected non-god pixel, written above).
   select coalesce(sum(amount), 0)::integer into v_ink_lost
@@ -1059,3 +1057,82 @@ begin
 end;
 $$;
 
+
+-- ---------------------------------------------------------------------------
+-- CR PR #10 f8: admin_set_parameter recreated (005 body unchanged) to reject
+-- 0 for the ticket-024 knobs — 0 would make accrue_rent raise every sweep or
+-- reject all buys. Banker controls stay parameters; these two simply must be
+-- >= 1 (stated in their descriptions too). Same signature, so grants carry.
+-- ---------------------------------------------------------------------------
+create or replace function public.admin_set_parameter(
+  p_admin_id uuid,
+  p_key      text,
+  p_value    integer
+)
+returns jsonb
+language plpgsql
+security definer
+set search_path = public, pg_temp
+as $$
+declare
+  v_old      public.bank_parameters;
+  v_new      public.bank_parameters;
+begin
+  -- Identity binding first (same rationale as buy_ink): a client may only act
+  -- as itself, so knowing an admin's uuid grants nothing.
+  if auth.uid() is not null and p_admin_id is distinct from auth.uid() then
+    return jsonb_build_object('success', false,
+      'error', 'forbidden', 'message', 'may only act as your own profile');
+  end if;
+
+  -- In-SQL admin check (no client can set is_admin — profiles has no writes).
+  if not exists (
+    select 1 from public.profiles
+     where id = p_admin_id and is_admin
+  ) then
+    return jsonb_build_object('success', false,
+      'error', 'permission_denied', 'message', 'caller is not an admin');
+  end if;
+
+  if p_value is null or p_value < 0 then
+    return jsonb_build_object('success', false,
+      'error', 'invalid_value', 'message', 'value must be a non-negative integer');
+  end if;
+
+  -- CR PR #10 f8: the 024 knobs are consumed as strict positives; 0 is a
+  -- configuration fault, not an "off" switch.
+  if p_value = 0 and p_key in ('rent_catchup_max_windows', 'buy_ink_max_amount') then
+    return jsonb_build_object('success', false,
+      'error', 'invalid_value',
+      'message', format('parameter %s must be at least 1', p_key));
+  end if;
+
+  select * into v_old from public.bank_parameters where key = p_key;
+  if not found then
+    return jsonb_build_object('success', false,
+      'error', 'unknown_parameter', 'message', format('no parameter named %s', p_key));
+  end if;
+  if v_old.value_type <> 'integer' then
+    return jsonb_build_object('success', false,
+      'error', 'wrong_value_type',
+      'message', format('parameter % is numeric-typed; integer-only admin RPC', p_key));
+  end if;
+
+  update public.bank_parameters
+     set value_integer = p_value,
+         updated_by    = p_admin_id
+   where key = p_key
+  returning * into v_new;
+
+  insert into public.admin_audit_log
+    (admin_id, action_type, target_type, target_id, description)
+  values
+    (p_admin_id, 'set_parameter', 'bank_parameter', p_key,
+     format('%s: %s -> %s', p_key, v_old.value_integer, v_new.value_integer));
+
+  return jsonb_build_object('success', true,
+    'key', p_key,
+    'old_value', v_old.value_integer,
+    'new_value', v_new.value_integer);
+end;
+$$;

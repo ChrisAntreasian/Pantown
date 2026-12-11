@@ -14,12 +14,14 @@
 	} = $props();
 </script>
 
-<!-- Ticket 024 item 21: this was a <button> with focus styling but no
-	 keyboard action — a focus trap for keyboard users. Cell selection is
-	 pointer-driven; the interactive surface is the CellActions panel. A
-	 non-focusable div drops the dead focus affordance. -->
+<!-- Cell selection is pointer-driven; the interactive surface is the
+	 CellActions panel. A non-focusable div drops the dead focus affordance
+	 (ticket 024 item 21); no role — a click-bearing div should not claim
+	 presentation semantics (CR PR #10 nit 16). -->
 <div class="tilewrap">
-	<div class="tilebutton" role="presentation" {onclick}>
+	<!-- svelte-ignore a11y_no_static_element_interactions -->
+	<!-- svelte-ignore a11y_click_events_have_key_events -->
+	<div class="tilebutton" {onclick}>
 		<img {src} alt="{name} canvas tile" width={size} height={size} />
 	</div>
 </div>

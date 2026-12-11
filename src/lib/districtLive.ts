@@ -3,6 +3,7 @@
 // callers re-fetch truth; polling is the fallback when not SUBSCRIBED.
 
 import { createClient, type SupabaseClient } from '@supabase/supabase-js';
+import { UUID_RE } from '#lib/server/uuid';
 import { changeBelongsToDistrict, type LiveStatus, type PixelChange } from './live';
 
 /** Minimal channel surface the manager needs — supabase-js channels adapt to
@@ -45,8 +46,6 @@ export interface DistrictLiveOptions {
 	/** Test seam: build the underlying client (default: supabase-js). */
 	createClient?: (url: string, anonKey: string) => LiveClient;
 }
-
-const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
 /** One lazily-created Supabase client for the whole tab (socket reuse across
  * districts); channels stay per-district. */

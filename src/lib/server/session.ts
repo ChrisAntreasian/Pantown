@@ -86,12 +86,17 @@ export async function requireAdminSession(
 }
 
 /**
- * Classify a Supabase client (transport-level) error. Expired/invalid
- * credentials are an auth problem (401 — the session is gone), everything
- * else (network, PostgREST/Postgres faults) stays a 502 (ticket 024 item 12).
+ * Classify a Supabase client (transport-level) error: auth-class failures
+ * (expired/invalid session or token — GoTrue wording) are 401; everything
+ * else (network, PostgREST/Postgres faults) stays 502 (ticket 024 item 12).
+ * The pattern is deliberately narrow (CR PR #10 f9): a bare "token" in any
+ * 502-class message must not be misread as an expired session.
  */
+const AUTH_CLASS_RE =
+	/\bjwt\b|jwtserror|auth session|refresh[ _-]?token|otp_expired|(token|credentials|session)\b.{0,20}\b(expired|invalid|not valid)\b|\b(expired|invalid)\b.{0,20}\b(token|jwt|credentials)\b/i;
+
 export function rpcTransportStatus(message: string): number {
-	return /jwt|jwtserror|token|auth session/i.test(message) ? 401 : 502;
+	return AUTH_CLASS_RE.test(message) ? 401 : 502;
 }
 
 /**
