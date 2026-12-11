@@ -92,3 +92,25 @@ widen scope; no XSS; verification script uses anon key only.
 
 **Changes requested** — no blockers; major 1 needs the user's design-doc nod, major 2 is a real
 mobile-load fix. All findings go into the fix pass (user rule: minors included).
+## Verification round (fix commit `1ebdc67` + `656ed06`)
+
+Independent read-only verification of all 22 findings against the fix pass:
+
+- **21/22 FIXED** with evidence (see worker log; highlights: prune gated by new pure
+  `shouldReconcileOnReload`; UUID-guarded `start()`; module-singleton client with
+  per-district channel removal only; presence excludes own tab; verification-script
+  password in a gitignored file, no secrets in `git show --stat`; badge snippet shared).
+- **Finding 15** recorded as intentional SKIP (browser-vs-wire approximation noted in
+  the ticket report; browser smoke = follow-up).
+- **Finding 9 (replica identity)**: kept FULL per manager judgment, justified in migration.
+- **M2 initially PARTIAL**: fix introduced a `liveTicks` reset bug (backoff collapsed back
+  to 15s after the first 60s fire). Fixed in `656ed06` (one line: reset after firing);
+  re-verified in the diff — sustained ~60s while live, 15s in polling/off. **Now FIXED.**
+
+Gates re-verified by manager at `656ed06`: `npm run check` 0 errors/0 warnings,
+`npm test` 257/257.
+
+**M1 wording is in the branch for the user's veto** (AGENTS.md locked bullet,
+architecture.md §E2 rewrite + §3 decisions-log entry — quoted in the verification log).
+
+### Verdict: **ready to merge** (pending Chris's merge + M1 wording approval).

@@ -122,3 +122,79 @@ the worktree + this ticket file. Manager: please add the PROGRESS.md line.)*
   untouched (realtime was already enabled; only publication membership was missing, which
   the migration fixes idempotently). Dev servers: none left running; local Supabase stack
   left up on 554xx as found.
+## Fix pass — 2026-12-14 (CR PR #9, review `docs/reviews/2026-12-14-pr9-live-editing-realtime.md`)
+
+**Status: fix pass complete** — commit `1ebdc67` on `ticket/011-live-editing-realtime`, pushed
+(PR #9 updates automatically). All 22 findings addressed; gates re-run in the worktree.
+
+### Changes, per finding
+- **Major 1 (docs contradiction):** `architecture.md` §E2 "WebSockets: not in MVP" bullet
+  replaced with the shipped-transport description (district-scoped Supabase Realtime,
+  re-fetch-on-event, polling fallback, no other WebSocket transports); §3 decisions log gained
+  the matching entry; `AGENTS.md` locked-decision bullet reworded to *"pixel updates ride
+  district-scoped Supabase Realtime with polling fallback — no other WebSocket transports"*.
+  Design-doc wording is **user-gated at merge** (Chris veto).
+- **Major 2 (heavy safety-net poll):** HexPlane re-fetch net is now status-aware — every 15s
+  while `polling`/`off`, backed off to ~60s (every 4th 15s tick) while `live`. No ETag work
+  (decided).
+- **3:** the "4s interval" comment (was wrong — code was 15s) rewritten to describe the
+  status-aware net.
+- **4:** buffer prune + notice assignment skipped while `committing` (new pure
+  `shouldReconcileOnReload` in `live.ts`, unit-tested); prune toast can no longer clobber a
+  commit-failed notice.
+- **5:** `reloadDistrictPixels` merged into `ensureDistrictPixels(id, force)`.
+- **6:** `changeBelongsToDistrict` wired into DistrictLive's payload handler as a defensive
+  second gate (foreign-district payloads dropped; test added).
+- **7:** `districtId` UUID-validated in `DistrictLive.start()`; non-UUID → `off`, no channel,
+  nothing interpolated (test added).
+- **8:** `SupabaseClient` hoisted to a module-level lazy singleton (socket reuse); `stop()`
+  now removes only its own channel (removeAllChannels would kill other districts' channels on
+  a shared client).
+- **9:** `REPLICA IDENTITY FULL` **kept**; migration comment now justifies it (UPDATE events
+  must carry non-key column changes; DELETE the old row) and records the WAL-volume cost +
+  revisit path.
+- **10:** presence count excludes the tab's own presence key (solo user no longer sees "1
+  painting here"; test added).
+- **11:** a forced reload arriving mid-`inFlight` sets a dirty flag and re-fetches once when
+  the in-flight fetch settles — no dropped bursts.
+- **12:** verification script: realtime container name derived from `supabase/config.jsonc`
+  `project_id` and verified against `docker ps` (override `RT_CONTAINER=`); four stable test
+  accounts reused across runs (password generated once, persisted to gitignored
+  `test/.live-verify-pass`); hardcoded password gone.
+- **13:** dev drift guard in `hooks.server.ts` — warns when `PUBLIC_SUPABASE_*` diverges from
+  the server `SUPABASE_*` pair (no test harness sees real `.env` values).
+- **14:** `npm run test:live` script added; script header notes why kit-env isn't reused
+  (plain node — kit-env needs the vite pipeline).
+- **15 (record-keeping only):** the wire verification exercises supabase-js against the local
+  stack, **not** the browser UI path — it approximates the "two browsers" acceptance criterion
+  (see note below); phase 4 checks the script's own watcher transition, while `DistrictLive`'s
+  status transitions are unit-covered. Browser-side smoke remains a follow-up.
+- **16:** live/polling badge markup shared via a snippet within `HexPlane.svelte` only
+  (both panels); extraction of a `<LiveChip>` component (canvas page carries the third
+  variant) noted in a ≤3-line comment for ticket 015.
+- **17:** `stopped` guard added to the `postgres_changes` callback.
+- **18:** `stop()` logs teardown failures via `console.warn`.
+- **19:** trailing newlines added to all new files.
+- **20:** tests added — CHANNEL_ERROR → late SUBSCRIBED recovery; `stop()` → `start()`
+  restart; plus prune-while-committing guard, presence own-tab exclusion, UUID validation,
+  foreign-district payload drop (8 new tests; suite 249 → 257).
+- **21:** polling badge copy changed to "polling — reconnecting…" (HexPlane + canvas page).
+- **22:** comment cleanup — header essays/narration trimmed across `live.ts`,
+  `districtLive.ts`, `districtFeed.svelte.ts`, `env.ts`, the migration, and the verification
+  script; invariant comments kept ≤3 lines.
+
+### Finding 15 — browser-vs-wire approximation (recorded)
+The acceptance criterion says "two browsers paint the same district". What was actually
+verified is the same protocol path one layer down: four real supabase-js clients committing
+through the same RPCs over HTTP against the local stack, with a supabase-js Realtime watcher
+consuming the same district-scoped `postgres_changes` stream the browser subscribes to
+(~400–480ms measured, budget 2s). What this does **not** cover: the browser-side wiring
+(`DistrictLive` → Svelte effects → re-fetch → repaint), PWA/service-worker interactions, and
+real mobile network conditions. `DistrictLive`'s status machine is unit-tested (21 cases), but
+a browser smoke (two real browsers, watch cells appear) is the honest remaining gap — follow-up.
+
+### Gates (re-run in worktree at `1ebdc67`)
+- `npm run check` → 0 errors, 0 warnings ✅
+- `npm test` → 257/257 pass (21 files) ✅
+- `node test/live-verification.mjs` → ALL PHASES PASSED (rerun after script hardening;
+  realtime container derived + restarted; stack left up) ✅
