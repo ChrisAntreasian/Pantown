@@ -1,11 +1,13 @@
 <script lang="ts">
-	// Reusable tooltip (ticket 017; design doc §7 — one pattern for the whole
-	// app). Hover mode: bubble appears on hover/focus and a click pins it.
-	// Click mode: opens only on click/Enter/Space (design §7 — hover is too
-	// aggressive on a dense canvas). Pinned bubbles stay open until an outside
-	// pointerdown or Escape; parents react via `onpinned` (e.g. perimeter
-	// highlight, ticket 018). Colours should use `formatColorTooltip` from
-	// `#lib/tooltip` for their content.
+	// Reusable tooltip (design doc §7 — one pattern for the whole app).
+	// Hover mode: hover/focus shows, click pins. Click mode: only
+	// click/keyboard opens (design §7 — hover is too aggressive on a dense
+	// canvas). Pinned bubbles stay open until an outside pointerdown or
+	// Escape; parents react via `onpinned`.
+
+	/** Open tooltips, outermost last — only the top reacts to Escape. */
+	const openTooltipStack: Array<() => void> = [];
+
 	import type { Snippet } from 'svelte';
 	import {
 		choosePlacement,
@@ -43,7 +45,7 @@
 	// Lazy unique id for aria-describedby — generated client-side only (the
 	// bubble never exists during SSR), avoiding a hydration mismatch.
 	$effect(() => {
-		if (!uid) uid = `tooltip-${Math.random().toString(36).slice(2, 8)}`;
+		if (!uid) uid = `tooltip-${crypto.randomUUID()}`;
 	});
 
 	function setPinned(next: boolean) {
@@ -83,10 +85,14 @@
 	}
 
 	// While open, Escape and outside pointerdown dismiss the bubble.
+	// Escape is stack-scoped: only the topmost open tooltip reacts, so nested
+	// tooltips (or other Escape consumers like a future map mode-exit) don't
+	// all fire at once.
 	$effect(() => {
 		if (!open) return;
+		openTooltipStack.push(close);
 		function onKeydown(event: KeyboardEvent) {
-			if (event.key === 'Escape') {
+			if (event.key === 'Escape' && openTooltipStack[openTooltipStack.length - 1] === close) {
 				event.stopPropagation();
 				close();
 			}
@@ -99,6 +105,8 @@
 		window.addEventListener('keydown', onKeydown);
 		window.addEventListener('pointerdown', onPointerDown);
 		return () => {
+			const i = openTooltipStack.lastIndexOf(close);
+			if (i >= 0) openTooltipStack.splice(i, 1);
 			window.removeEventListener('keydown', onKeydown);
 			window.removeEventListener('pointerdown', onPointerDown);
 		};

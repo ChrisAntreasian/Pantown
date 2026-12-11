@@ -1,6 +1,8 @@
-// Pure tooltip helpers — no Svelte, no DOM. Consumed by
-// `src/routes/_components/Tooltip.svelte` (ticket 017). Kept dependency-free so
-// they are unit-testable under vitest without the SvelteKit plugin.
+// Pure tooltip helpers — no Svelte, no DOM; unit-testable without SvelteKit.
+// Colour names come from canvas.ts (single source of truth for the palette).
+import { PALETTE_COLOR_NAMES } from './canvas';
+
+export { PALETTE_COLOR_NAMES };
 
 /** Side a tooltip bubble can be placed on. */
 export type TooltipSide = 'top' | 'bottom' | 'left' | 'right';
@@ -36,25 +38,6 @@ export function choosePlacement(
 	}
 	return 'top';
 }
-
-/**
- * Colour names for the playable palette — mirrors the comments in `PALETTE`
- * (src/lib/canvas.ts). Keys are lowercase, hash-free hex.
- */
-export const PALETTE_COLOR_NAMES: Readonly<Record<string, string>> = {
-	ff2d2d: 'red',
-	ff8f1f: 'orange',
-	ffd23f: 'yellow',
-	'7ac74f': 'green',
-	'1f9e89': 'teal',
-	'2d7dd2': 'blue',
-	'7b5fe0': 'violet',
-	e84f99: 'pink',
-	'8b5a2b': 'brown',
-	a8a8a8: 'light grey',
-	525252: 'dark grey',
-	f4e7ce: 'cream'
-};
 
 /** Normalise a colour to lowercase hash-free hex (tolerates a leading `#`). */
 function normaliseHex(hex: string): string {
