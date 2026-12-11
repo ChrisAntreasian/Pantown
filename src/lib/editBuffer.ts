@@ -29,6 +29,10 @@ export type EditRates = Pick<
 	'pixel_ink_cost' | 'place_tax_percent' | 'reclaim_tax_percent' | 'reclaim_fee' | 'volume_discount'
 >;
 
+/** Cap on ops per commit run. Oversized buffers are refused up front (no
+ * writes) so the player commits in smaller sections; nothing is charged. */
+export const MAX_OPS_PER_COMMIT = 500;
+
 /** Why a buffered action was refused locally (mirrors RPC error codes). */
 export type EditReject = 'out_of_bounds' | 'cell_occupied' | 'not_your_pixel' | 'pixel_not_found';
 
@@ -224,14 +228,16 @@ export interface CommitOutcome {
 	ok: boolean;
 	/** Ops the server accepted (succeeded=true). */
 	succeeded: EditOp[];
-	/** First failure only — the run stops there; remaining ops stay buffered. */
-	failure: { op: EditOp; error?: string; message?: string; status: number } | null;
+	/** First failure only — the run stops there; remaining ops stay buffered.
+	 * `op` is null for run-level refusals (e.g. too_many_ops) where no op ran. */
+	failure: { op: EditOp | null; error?: string; message?: string; status: number } | null;
 }
 
 /**
  * Commit the buffer: sequential per-pixel writes through the existing route
  * shells. Stops at the first failure so the rest stays buffered and
- * recoverable; `onProgress` reports (done, total) as ops land.
+ * recoverable; `onProgress` reports (done, total) as ops land. Buffers over
+ * MAX_OPS_PER_COMMIT are refused before any write (too_many_ops).
  */
 export async function commitEditBuffer(
 	ops: Iterable<EditOp>,
@@ -240,6 +246,19 @@ export async function commitEditBuffer(
 	onProgress?: (done: number, total: number) => void
 ): Promise<CommitOutcome> {
 	const pending = [...ops];
+	if (pending.length > MAX_OPS_PER_COMMIT) {
+		// Refuse up front — nothing is written, the buffer stays intact.
+		return {
+			ok: false,
+			succeeded: [],
+			failure: {
+				op: null,
+				error: 'too_many_ops',
+				message: `commit at most ${MAX_OPS_PER_COMMIT} changes at a time`,
+				status: 400
+			}
+		};
+	}
 	const total = pending.length;
 	const succeeded: EditOp[] = [];
 	for (let i = 0; i < total; i += 1) {

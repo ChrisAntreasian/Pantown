@@ -54,6 +54,7 @@ describe('canvas helpers', () => {
 		expect(describeError('reserved_color')).toMatch(/reserved/i);
 		expect(describeError('pixel_not_found')).toMatch(/empty/i);
 		expect(describeError('not_your_pixel')).toMatch(/another player/i);
+	expect(describeError('too_many_ops')).toMatch(/smaller sections/i);
 		expect(describeError(undefined)).toMatch(/rejected/i);
 	});
 

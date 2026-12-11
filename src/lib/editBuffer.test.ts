@@ -8,6 +8,7 @@ import {
 	applyEdit,
 	canEditDistrict,
 	commitEditBuffer,
+	MAX_OPS_PER_COMMIT,
 	previewEditCosts,
 	reconcileOps,
 	type CommittedLookup,
@@ -323,6 +324,36 @@ describe('commitEditBuffer — sequential writes, stop on failure', () => {
 		expect(out.failure?.error).toBe('rpc_failed');
 		expect(out.succeeded).toHaveLength(0);
 		expect(fetchFn).toHaveBeenCalledTimes(1);
+	});
+
+	it('refuses oversized buffers before any write (too_many_ops)', async () => {
+		const many: EditOp[] = Array.from({ length: MAX_OPS_PER_COMMIT + 1 }, (_, i) => ({
+			x: i,
+			y: 0,
+			kind: 'place' as const,
+			color: 'ffd23f'
+		}));
+		const fetchFn = vi.fn(async () => Response.json({ success: true }));
+		const out = await commitEditBuffer(many, 'd1', fetchFn);
+		expect(out.ok).toBe(false);
+		expect(out.succeeded).toEqual([]);
+		expect(out.failure?.error).toBe('too_many_ops');
+		expect(out.failure?.op).toBeNull();
+		expect(fetchFn).not.toHaveBeenCalled(); // refused up front — buffer stays intact
+	});
+
+	it('commits a buffer exactly at the cap', async () => {
+		const many: EditOp[] = Array.from({ length: MAX_OPS_PER_COMMIT }, (_, i) => ({
+			x: i,
+			y: 0,
+			kind: 'place' as const,
+			color: 'ffd23f'
+		}));
+		const fetchFn = vi.fn(async () => Response.json({ success: true }));
+		const out = await commitEditBuffer(many, 'd1', fetchFn);
+		expect(out.ok).toBe(true);
+		expect(out.succeeded).toHaveLength(MAX_OPS_PER_COMMIT);
+		expect(fetchFn).toHaveBeenCalledTimes(MAX_OPS_PER_COMMIT);
 	});
 
 	it('reports progress as ops land', async () => {

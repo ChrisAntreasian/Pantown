@@ -98,6 +98,8 @@ export function describeError(code: string | undefined | null): string {
 			return 'You can only act as your own player.';
 		case 'reclaim_tax_exceeds_value':
 			return 'Reclaim tax exceeds the refund — ask the banker to retune rates.';
+		case 'too_many_ops':
+			return 'That is too many changes to commit at once — commit in smaller sections.';
 		default:
 			return 'The bank rejected that action. Please try again.';
 	}

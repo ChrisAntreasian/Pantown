@@ -224,8 +224,10 @@
 		if (!editRates) return null;
 		try {
 			return previewEditCosts(ops.values(), editCommitted, editRates, myId ?? undefined);
-		} catch {
-			// malformed server rates must not crash the plane
+		} catch (err) {
+			// Malformed server rates must not crash the plane — but never fail
+			// silently either: surface a warning so the null preview is debuggable.
+			console.warn('editPreview: cost preview failed — malformed server rates?', err);
 			return null;
 		}
 	});
@@ -329,10 +331,14 @@
 		editNotice = null;
 		const districtId = selectedMeta.id;
 		const pending = [...ops.values()];
+		// Ops the server has confirmed so far; hoisted so the outer catch can
+		// drop them from the buffer even if something throws after writes landed.
+		let landed: EditOp[] = [];
 		try {
 			const outcome = await commitEditBuffer(pending, districtId, fetch, (done, total) => {
 				commitProgress = { done, total };
 			});
+			landed = outcome.succeeded;
 			// Reconcile against server truth (server wins) — always re-fetch.
 			let stateOk = false;
 			try {
@@ -365,6 +371,15 @@
 				(stateOk ? '' : ' Map refresh failed — preview may be stale.');
 			confirmOpen = false;
 		} catch {
+			// Mirror the succeeded-drop logic above: if a throw happens after
+			// writes landed, keep the retry from re-charging those ops.
+			// (Component-only guard; the underlying drop-on-failure behaviour is
+			// unit-tested in editBuffer.test.ts.)
+			if (landed.length > 0) {
+				const done = new Set(landed.map((o) => cellKey(o.x, o.y)));
+				const still = pending.filter((o) => !done.has(cellKey(o.x, o.y)));
+				ops = new Map(still.map((o) => [cellKey(o.x, o.y), o]));
+			}
 			editNotice = 'Commit hit an unexpected error — try again.';
 			confirmOpen = false;
 		} finally {
@@ -1317,7 +1332,9 @@
 	.tool-row {
 		display: flex;
 		flex-wrap: wrap;
-		gap: 0.35rem;
+		/* Gap must stay ≥ 2× the ::after inset below so neighbour hit areas
+		   touch but never overlap; the swatch stays 1.75rem visually. */
+		gap: 1rem;
 		margin-bottom: 0.5rem;
 	}
 
@@ -1331,7 +1348,9 @@
 		padding: 0;
 	}
 
-	/* Invisible extension to a 44px touch target without changing the swatch. */
+	/* Invisible extension to a 44px touch target without changing the swatch
+	 * (1.75rem + 2 × 0.5rem = 2.75rem = 44px); the 1rem row gap keeps these
+	 * hit areas from overlapping neighbours. */
 	.tool-row .swatch::after {
 		content: '';
 		position: absolute;
