@@ -334,3 +334,21 @@ Merged merge-commit `99dd2d2` after CR + fix rounds (`1ebdc67`, `656ed06`); M1 d
 wording (AGENTS.md/architecture.md realtime decision) approved by omission at merge.
 Worktree removed (clean), local + remote branch deleted. Queue next: 024 (hardening
 minors/nits — deps satisfied).
+
+## 2026-12-12 — Ticket 024 (hardening minors/nits) done, PR #10 open
+
+Worktree `.worktrees/ticket-024`, branch `ticket/024-mvp-hardening` (`a66c16f`), PR #10
+against main. One append-only migration
+(`20261215120000_mvp_hardening_ii.sql`): shared commission validator (008+010 no
+longer drift) + sweep exception guards; boss-event forfeits suppressed via
+transaction-local `faucet.boss_event` GUC (reclaim unchanged, decision recorded);
+rent catch-up bounded by new `rent_catchup_max_windows` knob with overlap guard +
+loud treasury-missing failure; `profiles.is_admin` hidden via column-level grants
+(`get_onboarding` rewritten for it); `buy_ink` cap knob + overflow guard;
+`get_ledger` cursor pagination (and its latent 005 LIMIT-on-aggregate bug fixed).
+Server: SITE_URL signin redirect, attr-escaped tile labels, 401-vs-502 transport
+mapping, RPC-derived 409s, `sbSelectAll` truncation throws, shared ISO_RE. UI:
+EncounterFeed retry, polling pauses when hidden, scheduler integer guards, auth
+flag URL strip, prod CSP, PWA icon, dead exports/tests removed. Verification
+`docs/tickets/verification/024.sql`: 22 checks ALL PASSED after `db reset`.
+Gates: check 0 errors, 252/252 tests.
