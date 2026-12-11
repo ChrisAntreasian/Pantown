@@ -160,3 +160,21 @@ R15. Report item-15 label hygiene (PARTIAL not an acceptance category).
 
 **Changes requested** — R1 is a genuine incomplete fix (major); R2–R8 + nits into the fix pass
 per the user's fix-everything rule.
+
+## Round 2 verification (fix commit `b72004a`)
+
+Independent read-only verification of R1–R15: **14 FIXED, 1 SKIP (R15 — report-label hygiene,
+done by manager on main: item 15 relabelled "FIXED (scoped)")**. Highlights: walletDegraded set
+in both non-success shapes with a traced render + retry path; generic `min_value_integer` floor
+reproduces the 003 rule exactly for existing knobs (only the two 024 knobs seeded at 1);
+TileView keyboard path single-fires through the shared click path; `order=id.asc` default audited
+against all 7 call sites; zero remaining `#lib/server/uuid` imports.
+
+Non-blocking observations recorded for the future a11y backlog: TileView keyboard activation
+selects only the centre cell (no directional nav); `sbSelectAll` order-append is string concat,
+fine for current callers.
+
+Gates re-verified by manager at `b72004a`: check 0 errors, 270/270 (23 files); verification SQL
+incl. new 8d/8e floor checks ALL PASSED post-`db reset`.
+
+### Verdict round 2: **ready to merge** (pending Chris).

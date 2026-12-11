@@ -142,7 +142,7 @@ Branch `ticket/024-mvp-hardening`, commit `a66c16f`, **PR #10** against `main`.
 13. FIXED — bids + claims POST now derive status from `rpcErrorStatus(result.error)`.
 14. FIXED — `sbSelectAll` throws `sbSelectAll: <table> result truncated at cap <n>` instead of
     silently returning a truncated set.
-15. PARTIAL/FIXED — shared `ISO_RE` extracted to `src/lib/server/iso.ts` (3 copies gone);
+15. FIXED (scoped) — shared `ISO_RE` extracted to `src/lib/server/iso.ts` (3 copies gone);
     dead exports removed (`isPlayerColor`, `rentEstimatePerDay`, `splitReward` — all still
     dead, all unused). Response-envelope standardisation left alone: current shapes are
     consistent enough and churning them has no MVP payoff (recorded, not done).
