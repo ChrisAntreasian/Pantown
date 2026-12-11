@@ -1,17 +1,16 @@
 <script lang="ts">
-	// App-shell header (ticket 016, design brief §1): full-bleed bar, inner
-	// wrapper capped at 1600px. Wordmark left; signed-in user name (or a Sign
-	// in button) right. The page owns the /api/me session (same pattern as
-	// AuthPanel) and passes it in; sign-in opens the page's AuthPanel, sign-out
-	// calls the existing /api/auth/signout endpoint.
+	// App-shell header: full-bleed bar, inner wrapper capped at 1600px.
+	// Exposes --header-h globally so page layouts can fill the space below it.
 	import type { MeResponse } from '../api/me/+server';
 
 	let {
 		me,
+		meLoading,
 		onSignIn,
 		onSignOut
 	}: {
 		me: MeResponse | null;
+		meLoading: boolean;
 		onSignIn: () => void;
 		onSignOut: () => void;
 	} = $props();
@@ -21,7 +20,9 @@
 	<div class="bar">
 		<a class="wordmark" href="/">Pantown</a>
 		<div class="account">
-			{#if me?.authenticated}
+			{#if meLoading}
+				<span class="user" aria-hidden="true">…</span>
+			{:else if me?.authenticated}
 				<span class="user">{me.profile?.display_name ?? me.user?.email ?? 'you'}</span>
 				<button type="button" class="account-btn" onclick={onSignOut}>sign out</button>
 			{:else}
@@ -34,6 +35,12 @@
 <style>
 	/* Mobile-first: full-bleed bar; the inner wrapper scales up, never wider
 	   than 1600px (design brief §1). */
+	/* Single source of truth for the bar's height — pages subtract it via
+	   calc(100dvh - var(--header-h)). Keep in sync with .bar padding. */
+	:global(html) {
+		--header-h: 3.25rem;
+	}
+
 	.app-header {
 		width: 100%;
 		background: rgba(0, 0, 0, 0.35);

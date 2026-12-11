@@ -74,7 +74,7 @@
 	<title>Pantown — city of ink</title>
 </svelte:head>
 
-<HeaderShell {me} onSignIn={openAuth} onSignOut={signOut} />
+<HeaderShell {me} {meLoading} onSignIn={openAuth} onSignOut={signOut} />
 
 <main>
 	{#if authError}
@@ -108,13 +108,13 @@
 <style>
 	/* Mobile-first: base styles are the phone layout; min-width queries scale up. */
 	main {
-		min-height: calc(100dvh - 3.25rem); /* fill below the app-shell header */
+		min-height: calc(100dvh - var(--header-h, 3.25rem));
 		display: flex;
 		flex-direction: column;
 		align-items: center;
 		justify-content: center;
-		gap: 0.5rem;
-		padding: 1rem;
+		gap: var(--space-1);
+		padding: var(--space-2);
 		text-align: center;
 		background: #808080; /* middle grey — the canvas base tone (concept.md §2.11) */
 		color: #fff;
@@ -165,7 +165,7 @@
 			flex-wrap: wrap;
 			align-items: flex-start;
 			justify-content: center;
-			gap: 2rem;
+			gap: var(--space-4);
 			padding-top: 8vh;
 		}
 

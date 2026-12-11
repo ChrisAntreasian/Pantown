@@ -75,11 +75,6 @@
 			signupBusy = false;
 		}
 	}
-
-	async function signOut() {
-		await fetch('/api/auth/signout', { method: 'POST' });
-		onSignedOut();
-	}
 </script>
 
 {#if meLoading}
@@ -136,7 +131,7 @@
 {:else}
 	<h2>Welcome, {me.profile.display_name}</h2>
 	<p class="muted">Signed in as {me.user?.email}.</p>
-	<button type="button" class="signout" onclick={() => void signOut()}>sign out</button>
+	<p class="muted">Use “sign out” in the header to end your session.</p>
 {/if}
 {#if linkError}
 	<p class="signup-error" role="alert">{linkError}</p>
@@ -195,19 +190,6 @@
 	.signup button:disabled {
 		opacity: 0.5;
 		cursor: default;
-	}
-
-	.signout {
-		margin-top: 0.5rem;
-		font: inherit;
-		font-weight: 600;
-		padding: 0.4rem 0.8rem;
-		min-height: 2.5rem; /* mobile touch target */
-		border-radius: 0.375rem;
-		border: none;
-		background: rgba(255, 255, 255, 0.9);
-		color: #222;
-		cursor: pointer;
 	}
 
 	.signup-error {
