@@ -104,3 +104,59 @@ Gates re-verified by manager at `ba6f191`: `npm run check` 0 errors/0 warnings,
 `npm test` 265/265 (23 files); verification SQL 27 checks ALL PASSED post-`db reset`.
 
 ### Verdict: **ready to merge** (pending Chris).
+
+---
+
+## Review round 2 — pre-merge pass at tip `ba6f191` (2026-12-15)
+
+Fresh three-perspective review of the full merge diff (original commit + both fix commits,
+42 files), since the fix-pass code had not had perspective eyes on it. Gates re-verified by
+the consistency child: check 0 errors, 265/265, verification SQL 27 OK.
+
+### Blocker
+None. Security confirmed the fix pass tightened rather than loosened: grants equal-or-narrower,
+env validation hardened, no SECURITY DEFINER scope creep, PNGs carry no metadata chunks, icon
+generator has no input surface, authRedirect strip is same-origin only.
+
+### Major
+
+R1. **`walletDegraded` incomplete on both ends** (state/+server.ts:108 + canvas page) —
+   (a) only set for result-level `success:false`; transport-class failures (`'error' in
+   called`, incl. the new 401 auth class) leave `wallet:null` + `walletDegraded:false`, the
+   exact silent-null case the flag targets; (b) **no client consumer exists** — the UI still
+   renders degraded identically to signed-out/empty, so the stated invariant is not achieved.
+   → Set in both non-success branches; render a distinct "wallet unavailable — retry" state.
+
+### Minor
+
+R2. `.env.example:14` comment stale — fallback is now DEV-only; prod requires SITE_URL.
+R3. `admin_set_parameter` hard-codes the ≥1 key list — future strict-positive knobs need code
+    edits, contrary to "knobs are data". → Generic `min_value_integer` column (default 0) in
+    the unshipped migration, enforced in the function.
+R4. TileView lost ALL keyboard access to tile selection (no tabindex/keydown; svelte-ignores
+    paper over it) while selection is a required interaction. → Restore a keyboard path or
+    prove CellActions covers every tile.
+R5. `sbSelectAll` pages by offset with no `order=` — concurrent writes can duplicate/drop rows
+    across pages. → Stable `order=id.asc` (or documented snapshot caveat).
+R6. `districtLive.ts` (client) imports `#lib/server/uuid` — recorded decision, but misleading
+    convention. → Relocate `UUID_RE` to `src/lib/uuid.ts`, update importers.
+R7. Verification SQL 6b resets `ink_buy_price_tokens` to hard-coded 10, not the captured old
+    value; fixtures uncleaned. → Capture-and-restore (as 8c does) or state run-after-reset.
+R8. Migration comment "admin_set_parameter recreated (005 body unchanged)" wrong twice —
+    function is from 003 and the body changed. → Correct wording (also in 024.sql ×2).
+
+### Nit
+
+R9. `sbSelectAllPaged` error message says `sbSelectAll:` (stale name; test freezes it).
+R10. Manifest icons lack `maskable` + `apple-touch-icon`.
+R11. `authRedirect` doesn't strip GoTrue's `error` param (only `auth`/`error_code`).
+R12. `sbSelectAll` wrapper query construction (limit/offset/prefer) untested.
+R13. `faucet.boss_event` GUC is role-settable — convention, not boundary; note it.
+R14. `AUTH_CLASS_RE` could false-401 a loose "invalid … token" 502-class message; optionally
+    anchor to GoTrue error prefixes.
+R15. Report item-15 label hygiene (PARTIAL not an acceptance category).
+
+### Verdict round 2
+
+**Changes requested** — R1 is a genuine incomplete fix (major); R2–R8 + nits into the fix pass
+per the user's fix-everything rule.
