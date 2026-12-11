@@ -103,6 +103,29 @@ export function cellKey(x: number, y: number): string {
 	return `${x},${y}`;
 }
 
+/** Arrow-key direction for keyboard cell navigation (TileView). */
+export type CellDir = 'left' | 'right' | 'up' | 'down';
+
+/**
+ * Keyboard cell navigation: step one cell in `dir` from `cell` (or the tile
+ * centre when `cell` is null), clamped to the district bounds. The page's
+ * cell model is a square size×size grid (`cellFromPoint`) — there is no
+ * odd-row hex offset in it; lib/hex's axial hex math belongs to district
+ * placement on the map plane, not cells within a district.
+ */
+export function moveCell(
+	cell: { x: number; y: number } | null,
+	dir: CellDir,
+	size: number
+): { x: number; y: number } {
+	if (size <= 0) return { x: 0, y: 0 };
+	const cur = cell ?? { x: Math.floor((size - 1) / 2), y: Math.floor((size - 1) / 2) };
+	const dx = dir === 'left' ? -1 : dir === 'right' ? 1 : 0;
+	const dy = dir === 'up' ? -1 : dir === 'down' ? 1 : 0;
+	const clamp = (v: number) => Math.min(size - 1, Math.max(0, v));
+	return { x: clamp(cur.x + dx), y: clamp(cur.y + dy) };
+}
+
 // ---------------------------------------------------------------------------
 // Shared API shapes (server routes + viewer page)
 // ---------------------------------------------------------------------------

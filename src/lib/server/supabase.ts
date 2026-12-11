@@ -52,6 +52,15 @@ export async function sbSelectAllPaged<T>(
 	throw new Error(`sbSelectAllPaged: result truncated past cap ${cap}`);
 }
 
+/** Pure query-string helper: appends `order=id.asc` unless the caller's query
+ * already pins an order, staying correct for empty queries, queries without a
+ * leading '?', and queries ending in a separator (review observation). */
+export function withDefaultOrder(query: string, order = 'order=id.asc'): string {
+	if (/(?:^|[&?])order=/.test(query)) return query;
+	if (query === '') return order;
+	return /[?&]$/.test(query) ? `${query}${order}` : `${query}&${order}`;
+}
+
 /** SELECT with pagination past PostgREST's api.max_rows cap; throws rather
  * than serving an incomplete set silently (ticket 024 item 14).
  *
@@ -61,7 +70,7 @@ export async function sbSelectAllPaged<T>(
  * so the default is NOT force-appended over their choice); the rest get
  * `id.asc` — every table walked here has an id column. */
 export async function sbSelectAll<T>(table: string, query: string, cap = 10000): Promise<T[]> {
-	const ordered = /(?:^|[&?])order=/.test(query) ? query : `${query}&order=id.asc`;
+	const ordered = withDefaultOrder(query);
 	return sbSelectAllPaged<T>(
 		(offset, limit) =>
 			sbFetch(`${table}?${ordered}&limit=${limit}&offset=${offset}`, {

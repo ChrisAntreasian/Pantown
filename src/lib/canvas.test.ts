@@ -4,6 +4,7 @@ import {
 	cellFromPoint,
 	cellKey,
 	describeError,
+	moveCell,
 	taxPreview
 } from './canvas';
 
@@ -49,5 +50,33 @@ describe('canvas helpers', () => {
 
 	it('cellKey round-trips', () => {
 		expect(cellKey(3, 4)).toBe('3,4');
+	});
+
+	// Keyboard cell navigation (review observation): the pure step math behind
+	// TileView's arrow keys — one cell per press, clamped to the district.
+	describe('moveCell', () => {
+		it('steps from the tile centre when the cursor is null', () => {
+			expect(moveCell(null, 'left', 16)).toEqual({ x: 6, y: 7 });
+			expect(moveCell(null, 'right', 16)).toEqual({ x: 8, y: 7 });
+		});
+
+		it('steps one cell along the row and between rows', () => {
+			expect(moveCell({ x: 3, y: 5 }, 'left', 16)).toEqual({ x: 2, y: 5 });
+			expect(moveCell({ x: 3, y: 5 }, 'right', 16)).toEqual({ x: 4, y: 5 });
+			expect(moveCell({ x: 3, y: 5 }, 'up', 16)).toEqual({ x: 3, y: 4 });
+			expect(moveCell({ x: 3, y: 5 }, 'down', 16)).toEqual({ x: 3, y: 6 });
+		});
+
+		it('clamps to the district bounds', () => {
+			expect(moveCell({ x: 0, y: 0 }, 'left', 8)).toEqual({ x: 0, y: 0 });
+			expect(moveCell({ x: 0, y: 0 }, 'up', 8)).toEqual({ x: 0, y: 0 });
+			expect(moveCell({ x: 7, y: 7 }, 'right', 8)).toEqual({ x: 7, y: 7 });
+			expect(moveCell({ x: 7, y: 7 }, 'down', 8)).toEqual({ x: 7, y: 7 });
+		});
+
+		it('stays put on degenerate grids (size 1 and size <= 0)', () => {
+			expect(moveCell(null, 'right', 1)).toEqual({ x: 0, y: 0 });
+			expect(moveCell({ x: 0, y: 0 }, 'down', 0)).toEqual({ x: 0, y: 0 });
+		});
 	});
 });

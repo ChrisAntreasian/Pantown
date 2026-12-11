@@ -3,7 +3,7 @@
 // decided by a short page, never by the cap itself.
 
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { sbSelectAll, sbSelectAllPaged } from './supabase';
+import { sbSelectAll, sbSelectAllPaged, withDefaultOrder } from './supabase';
 
 /** Fake page source: `total` rows served in windows of `pageSize`. */
 function fakePages(total: number, pageSize = 1000) {
@@ -103,5 +103,41 @@ describe('sbSelectAll URL construction', () => {
 		expect(got).toHaveLength(1500);
 		expect(fetchMock).toHaveBeenCalledTimes(2);
 		expect(new URL(fetchMock.mock.calls[1]![0] as string).searchParams.get('offset')).toBe('1000');
+	});
+
+	it('appends a clean order param even for an empty query (no stray leading &)', async () => {
+		const fetchMock = stubEmptyFetch();
+		await sbSelectAll('districts', '');
+		const url = new URL(fetchMock.mock.calls[0]![0] as string);
+		expect(`${url.origin}${url.pathname}`).toBe('http://127.0.0.1:1/rest/v1/districts');
+		expect(url.searchParams.get('order')).toBe('id.asc');
+		expect(url.search).toBe('?order=id.asc&limit=1000&offset=0');
+	});
+});
+
+// Pure order-append helper (review observation): the old string concat was
+// fragile for queries without a leading '?' — these pin the robust behaviour.
+describe('withDefaultOrder', () => {
+	it('appends order=id.asc with a single & separator', () => {
+		expect(withDefaultOrder('select=id,name')).toBe('select=id,name&order=id.asc');
+		expect(withDefaultOrder('id=eq.d1&select=id')).toBe('id=eq.d1&select=id&order=id.asc');
+	});
+
+	it('returns a bare order for an empty query (no leading &)', () => {
+		expect(withDefaultOrder('')).toBe('order=id.asc');
+	});
+
+	it('does not double up when the query already ends in a separator', () => {
+		expect(withDefaultOrder('select=id&')).toBe('select=id&order=id.asc');
+	});
+
+	it('keeps a caller-supplied order wherever it sits', () => {
+		expect(withDefaultOrder('order=created.desc')).toBe('order=created.desc');
+		expect(withDefaultOrder('select=id&order=x,y&limit=5')).toBe('select=id&order=x,y&limit=5');
+	});
+
+	it('only treats a real query param as order (not a value that contains order=)', () => {
+		expect(withDefaultOrder('note=eq.xorder=y')).toBe('note=eq.xorder=y&order=id.asc');
+		expect(withDefaultOrder('note=eq.a b order=c')).toBe('note=eq.a b order=c&order=id.asc');
 	});
 });
