@@ -1,9 +1,6 @@
-// District data feed: state fetch, ETag tile polling, claims sidecar —
-// extracted from the canvas page shell (ticket 015). Route-local, no UI;
-// the pure display logic lives in #lib/canvas + #lib/claims (unit-tested).
-// Ticket 011 adds the realtime live layer on top: pixel changes broadcast
-// over Supabase Realtime trigger an immediate refresh; the ETag poll loop
-// keeps running underneath as the automatic fallback.
+// District data feed: state fetch, ETag tile polling, claims sidecar
+// (extracted from the canvas page shell, ticket 015). Ticket 011 layers the
+// realtime live feed on top; the ETag poll loop keeps running as fallback.
 import { PUBLIC_SUPABASE_ANON_KEY, PUBLIC_SUPABASE_URL } from '$app/env/public';
 import { cellKey, type CanvasState, type PixelRow } from '#lib/canvas';
 import type { ClaimsState } from '#lib/claims';
@@ -100,11 +97,7 @@ export class DistrictFeed {
 			districtId: this.getDistrictId(),
 			url: PUBLIC_SUPABASE_URL,
 			anonKey: PUBLIC_SUPABASE_ANON_KEY,
-			onPixelChanges: () => {
-				// A remote painter's commit landed — refresh now instead of
-				// waiting for the next poll tick.
-				void this.refresh();
-			},
+			onPixelChanges: () => void this.refresh(),
 			onPresence: (n) => (this.painterCount = n),
 			onStatus: (s) => (this.liveStatus = s)
 		});

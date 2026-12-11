@@ -24,7 +24,12 @@
 		type EditOp
 	} from '#lib/editBuffer';
 	import { DistrictLive } from '#lib/districtLive';
-	import { describePruneLoss, pruneBufferAgainstServer, type LiveStatus } from '#lib/live';
+	import {
+		describePruneLoss,
+		pruneBufferAgainstServer,
+		shouldReconcileOnReload,
+		type LiveStatus
+	} from '#lib/live';
 	import { hexCorners, pixelToAxial } from '#lib/hex';
 	import {
 		PLANE_DRAW_RADIUS,
@@ -100,9 +105,18 @@
 		loadedPixels = next;
 	}
 
-	/** Fetch pixel rows for one district into the cache (idempotent). */
-	async function ensureDistrictPixels(id: string): Promise<void> {
-		if (pixelStore.has(id) || inFlight.has(id)) return;
+	/** Districts whose forced reload arrived while a fetch was in flight. */
+	const reloadPending = new Set<string>();
+
+	/** Fetch a district's pixel rows (server rows are truth). `force` skips
+	 * the cache check; a force arriving mid-fetch is followed up once so no
+	 * burst is silently dropped. */
+	async function ensureDistrictPixels(id: string, force = false): Promise<void> {
+		if (!force && (pixelStore.has(id) || inFlight.has(id))) return;
+		if (inFlight.has(id)) {
+			if (force) reloadPending.add(id);
+			return;
+		}
 		inFlight.add(id);
 		try {
 			const res = await fetch(`/api/districts/${encodeURIComponent(id)}/pixels`);
@@ -110,36 +124,28 @@
 			const body = (await res.json()) as { pixels: PixelRow[] };
 			applyServerPixels(id, body.pixels);
 		} catch {
-			// best-effort: the next camera settle / mode change retries
+			// best-effort: camera settle / poll tick / next burst retries
 		} finally {
 			inFlight.delete(id);
+			if (reloadPending.delete(id)) void ensureDistrictPixels(id, true);
 		}
 	}
 
-	/** Force a re-fetch (live burst / polling fallback — cache is stale by
-	 * definition here; the server rows are truth). */
-	async function reloadDistrictPixels(id: string): Promise<void> {
-		if (inFlight.has(id)) return;
-		inFlight.add(id);
-		try {
-			const res = await fetch(`/api/districts/${encodeURIComponent(id)}/pixels`);
-			if (!res.ok) throw new Error(`pixels reload failed (${res.status})`);
-			const body = (await res.json()) as { pixels: PixelRow[] };
-			applyServerPixels(id, body.pixels);
-		} catch {
-			// best-effort: the next burst / poll tick retries
-		} finally {
-			inFlight.delete(id);
-		}
-	}
-
-	/** Publish fresh server rows to the display + (in Edit mode) reconcile the
-	 * soft buffer against them — server wins, stolen cells revert with a toast
-	 * (ticket 011 task 2; the RPCs stay the commit authority). */
+	/** Publish fresh server rows; in Edit mode, reconcile the soft buffer
+	 * against them (server wins, stolen cells revert with a toast). */
 	function applyServerPixels(id: string, pixels: PixelRow[]): void {
 		pixelStore.set(id, pixels);
 		syncDisplay();
-		if (id !== selectedId || mode !== 'edit' || !myId) return;
+		if (
+			myId === null ||
+			!shouldReconcileOnReload({
+				districtSelected: id === selectedId,
+				editMode: mode === 'edit',
+				identified: true,
+				committing
+			})
+		)
+			return;
 		editCommitted = new Map(pixels.map((p) => [cellKey(p.x, p.y), p]));
 		const pruned = pruneBufferAgainstServer(ops.values(), editCommitted, myId);
 		const notice = describePruneLoss(pruned);
@@ -153,11 +159,10 @@
 	let liveStatus = $state<LiveStatus>('off');
 	let painterCount = $state(0);
 
-	// District-scoped Supabase Realtime channel while a district is open
-	// (District or Edit mode): pixel changes trigger an immediate reload;
-	// presence drives the "painting here" count. Polling stays the fallback —
-	// whenever the feed is not SUBSCRIBED, a 4s interval re-fetches the
-	// selected district, so realtime going away degrades, never breaks.
+	// District-scoped Supabase Realtime while a district is open: pixel changes
+	// trigger an immediate reload; presence drives the painter count. The
+	// interval below is the safety net for a silently-dead socket: every 15s
+	// while polling/off, backed off to ~60s (every 4th tick) while live.
 	$effect(() => {
 		const id = selectedId;
 		if (id === null) {
@@ -169,15 +174,17 @@
 			districtId: id,
 			url: PUBLIC_SUPABASE_URL,
 			anonKey: PUBLIC_SUPABASE_ANON_KEY,
-			onPixelChanges: () => void reloadDistrictPixels(id),
+			onPixelChanges: () => void ensureDistrictPixels(id, true),
 			onPresence: (n) => (painterCount = n),
 			onStatus: (s) => (liveStatus = s)
 		});
 		const stop = live.start();
-		// Safety-net re-fetch: UNCONDITIONAL and slow. Realtime normally beats
-		// it, but a socket can die silently (no status transition) — a dead
-		// channel must never leave the canvas stale (ticket 011 task 4).
-		const poll = setInterval(() => void reloadDistrictPixels(id), 15000);
+		let liveTicks = 0;
+		const poll = setInterval(() => {
+			if (liveStatus !== 'live') liveTicks = 0;
+			else if (++liveTicks < 4) return;
+			void ensureDistrictPixels(id, true);
+		}, 15000);
 		return () => {
 			stop();
 			clearInterval(poll);
@@ -782,8 +789,7 @@
 		// so `pinnedOpen` gating is reliable.
 		window.addEventListener('keydown', onKeydown, true);
 		void loadMeta();
-		// Plane metadata stays polled; district pixels ride the realtime
-		// channel above (ticket 011), with polling as its fallback.
+		// Plane metadata: plain polling (realtime covers district pixels only).
 		const poll = setInterval(() => void loadMeta(), 15000);
 		return () => {
 			ro.disconnect();
@@ -816,7 +822,23 @@
 	}
 
 	const pinnedScreen = $derived(pinned ? worldToScreen(pinned.wx, pinned.wy) : null);
+
 </script>
+
+<!-- Live badge markup shared within HexPlane only; extract a <LiveChip>
+component (canvas page carries a third variant) under ticket 015. -->
+{#snippet liveRow()}
+	<div class="live-row">
+		{#if liveStatus === 'live' || liveStatus === 'polling'}
+			<span class="live-badge {liveStatus}">
+				{liveStatus === 'live' ? '● live' : 'polling — reconnecting…'}
+			</span>
+		{/if}
+		{#if painterCount > 0}
+			<span class="painters">{painterCount} painting here</span>
+		{/if}
+	</div>
+{/snippet}
 
 <div
 	class="hex-plane"
@@ -991,16 +1013,7 @@
 						<strong>{selectedMeta.name} — edit</strong>
 						<span class="edit-mode-note">soft edits — nothing saved yet</span>
 					</div>
-					<div class="live-row">
-						{#if liveStatus === 'live'}
-							<span class="live-badge live">● live</span>
-						{:else if liveStatus === 'polling'}
-							<span class="live-badge polling">polling — realtime offline</span>
-						{/if}
-						{#if painterCount > 0}
-							<span class="painters">{painterCount} painting here</span>
-						{/if}
-					</div>
+					{@render liveRow()}
 
 					{#if !confirmOpen && !discardOpen}
 						<div class="tool-row" role="group" aria-label="paint tools">
@@ -1126,16 +1139,7 @@
 				<section class="district-popup" aria-label="district info">
 					<button type="button" class="popup-back" onclick={exitDistrict}>← back</button>
 					<h2>{selectedMeta.name}</h2>
-					<div class="live-row">
-						{#if liveStatus === 'live'}
-							<span class="live-badge live">● live</span>
-						{:else if liveStatus === 'polling'}
-							<span class="live-badge polling">polling — realtime offline</span>
-						{/if}
-						{#if painterCount > 0}
-							<span class="painters">{painterCount} painting here</span>
-						{/if}
-					</div>
+					{@render liveRow()}
 					<dl>
 						<div>
 							<dt>owner</dt>

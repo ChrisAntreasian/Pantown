@@ -1,21 +1,9 @@
-// District-scoped realtime live layer (ticket 011) — the sanctioned transport
-// (architecture.md §B): a Supabase Realtime channel per district carrying
-//   * postgres_changes on public.pixels filtered to the district (WAL
-//     broadcast of the commit RPCs' effects — clients re-fetch truth, they
-//     never trust the payload for state), and
-//   * presence — a lightweight "N painters here" count, no cursor tracking.
-//
-// The manager NEVER decides game state: it reports changes and presence to
-// callbacks; callers re-fetch via the existing routes and the RPCs stay the
-// authority. Polling remains the fallback — when the subscription is not
-// SUBSCRIBED the status goes 'polling'/'off' and callers keep their poll
-// loops running, so realtime going away degrades, never breaks.
-//
-// Plain TS (no runes, no env imports): the caller supplies url/anonKey and
-// (in tests) the client factory.
+// District-scoped realtime live layer (ticket 011): one Supabase Realtime
+// channel per district (pixels changes + presence). Never decides state —
+// callers re-fetch truth; polling is the fallback when not SUBSCRIBED.
 
 import { createClient, type SupabaseClient } from '@supabase/supabase-js';
-import type { LiveStatus, PixelChange } from './live';
+import { changeBelongsToDistrict, type LiveStatus, type PixelChange } from './live';
 
 /** Minimal channel surface the manager needs — supabase-js channels adapt to
  * this in defaultClient(); tests supply fakes directly. */
@@ -31,14 +19,14 @@ export interface LiveChannel {
 	unsubscribe(): void;
 }
 
-/** Minimal client surface — createClient() adapts to this. */
+/** Minimal client surface — the lazily-created singleton adapts to this. */
 export interface LiveClient {
 	channel(name: string, presenceKey: string): LiveChannel;
-	removeAllChannels(): void;
 }
 
 export interface DistrictLiveOptions {
-	/** District whose pixels/presence this feed watches. */
+	/** District whose pixels/presence this feed watches (must be a UUID —
+	 * anything else is refused, it would land raw in a channel/filter string). */
 	districtId: string;
 	/** Public project URL; null/'' disables realtime entirely ('off'). */
 	url: string | null | undefined;
@@ -46,7 +34,7 @@ export interface DistrictLiveOptions {
 	anonKey: string | null | undefined;
 	/** Called once per debounced burst with the WAL changes seen. */
 	onPixelChanges: (changes: PixelChange[]) => void;
-	/** Painters present in the district (including us). */
+	/** Painters present in the district, excluding our own tab. */
 	onPresence: (painters: number) => void;
 	/** Status transitions — drive the UI's live/polling indicator. */
 	onStatus?: (status: LiveStatus) => void;
@@ -58,12 +46,21 @@ export interface DistrictLiveOptions {
 	createClient?: (url: string, anonKey: string) => LiveClient;
 }
 
-/** Wrap a supabase-js client/channel into the minimal LiveClient surface. */
+const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+
+/** One lazily-created Supabase client for the whole tab (socket reuse across
+ * districts); channels stay per-district. */
+let sharedClient: SupabaseClient | null = null;
+
+/** Wrap the shared supabase-js client into the minimal LiveClient surface. */
 function defaultClient(url: string, anonKey: string): LiveClient {
-	const client: SupabaseClient = createClient(url, anonKey, {
-		auth: { persistSession: false, autoRefreshToken: false },
-		realtime: { params: { eventsPerSecond: 10 } }
-	});
+	if (!sharedClient) {
+		sharedClient = createClient(url, anonKey, {
+			auth: { persistSession: false, autoRefreshToken: false },
+			realtime: { params: { eventsPerSecond: 10 } }
+		});
+	}
+	const client = sharedClient;
 	return {
 		channel(name: string, presenceKey: string): LiveChannel {
 			const ch = client.channel(name, { config: { presence: { key: presenceKey } } });
@@ -92,9 +89,6 @@ function defaultClient(url: string, anonKey: string): LiveClient {
 					client.removeChannel(ch);
 				}
 			};
-		},
-		removeAllChannels() {
-			client.removeAllChannels();
 		}
 	};
 }
@@ -130,7 +124,9 @@ export class DistrictLive {
 	start(): () => void {
 		this.stopped = false;
 		const { districtId, url, anonKey, onStatus, debounceMs = 120, watchdogMs = 8000 } = this.opts;
-		if (!url || !anonKey || !districtId) {
+		// districtId is interpolated into the channel name + filter string —
+		// refuse anything that isn't a UUID rather than pass it through raw.
+		if (!url || !anonKey || !districtId || !UUID_RE.test(districtId)) {
 			this.setStatus('off');
 			return () => this.stop();
 		}
@@ -138,30 +134,39 @@ export class DistrictLive {
 		const factory = this.opts.createClient ?? defaultClient;
 		const client = factory(url, anonKey);
 		this.client = client;
-		const channel = client.channel(`district:${districtId}`, tabKey());
+		const myKey = tabKey();
+		const channel = client.channel(`district:${districtId}`, myKey);
 		this.channel = channel;
 
 		channel.onPostgresChanges(
 			{ schema: 'public', table: 'pixels', filter: `district_id=eq.${districtId}` },
 			(payload) => {
-				this.pending.push({
+				if (this.stopped) return;
+				const change: PixelChange = {
 					eventType: payload.eventType,
 					new: (payload.new ?? null) as Record<string, unknown> | null,
 					old: (payload.old ?? null) as Record<string, unknown> | null
-				});
+				};
+				// Defensive: the channel filter already scopes this, but never
+				// let a foreign-district payload wake the reload path.
+				if (!changeBelongsToDistrict(change, districtId)) return;
+				this.pending.push(change);
 				this.scheduleFlush(debounceMs);
 			}
 		);
 		channel.onPresenceSync(() => {
 			if (this.stopped) return;
 			let painters = 0;
-			for (const metas of Object.values(channel.presenceState())) painters += metas.length;
+			for (const [key, metas] of Object.entries(channel.presenceState())) {
+				if (key === myKey) continue; // a solo tab must not count itself
+				painters += metas.length;
+			}
 			this.opts.onPresence(painters);
 		});
 
 		this.watchdogTimer = setTimeout(() => {
-			// Not SUBSCRIBED in time — keep trying underneath (phoenix
-			// reconnects), but tell the UI polling is carrying the load.
+			// Not SUBSCRIBED in time — phoenix keeps retrying underneath, but
+			// tell the UI polling is carrying the load.
 			if (!this.stopped && this.status === 'connecting') this.setStatus('polling');
 		}, watchdogMs);
 
@@ -216,10 +221,11 @@ export class DistrictLive {
 		}
 		this.pending = [];
 		try {
+			// Per-channel removal only — the underlying client is a shared
+			// singleton, so removeAllChannels would kill other districts.
 			this.channel?.unsubscribe();
-			this.client?.removeAllChannels();
-		} catch {
-			// teardown is best-effort
+		} catch (err) {
+			console.warn('district live teardown failed (best-effort)', err);
 		}
 		this.channel = null;
 		this.client = null;

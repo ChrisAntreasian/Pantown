@@ -1,8 +1,6 @@
 // Kit 3 environment variables (replaces $env/static|dynamic/private).
-// Server keys never reach the browser bundle; the PUBLIC_* pair is public
-// by design — the anon key + project URL are what every browser Supabase
-// client (incl. realtime subscriptions, ticket 011) ships anyway. Values
-// come from .env (gitignored) — see .env.example.
+// Server keys stay server-side; PUBLIC_* is public by design (ticket 011).
+// Values from .env — keep PUBLIC_* in sync; hooks.server.ts warns on drift.
 import { defineEnvVars } from '@sveltejs/kit/env';
 
 export const variables = defineEnvVars({

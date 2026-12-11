@@ -1,31 +1,16 @@
-// Ticket 011 verification — two (then four) SIMULATED clients against the
-// local Supabase stack, over the wire:
-//
-//   Phase 1  adjacent paint + realtime latency: clients A/B paint adjacent
-//            cells of the same district; a watcher subscribed via Supabase
-//            Realtime must see each cell within ~2s (steady state — a warm-up
-//            cell absorbs the cold-start lag of a fresh subscription).
-//   Phase 2  same-cell race: A and B place on one cell simultaneously —
-//            exactly one commit wins; the loser's ink + tax are refunded
-//            (004's SQL-test semantics, now over the wire).
-//   Phase 3  load: four painters × 8 cells concurrently — all commits atomic,
-//            no double-spend (wallet deltas equal the RPC-reported spends),
-//            versions monotone (fresh cells version 1; a repaint bumps).
-//   Phase 4  fallback: with the realtime container temporarily stopped, the
-//            live subscription must drop to a non-live status while plain REST
-//            data access keeps working (the app's polling path is unaffected).
-//            The container is restarted afterwards — only `docker stop/start
-//            supabase_realtime_<project>`; the rest of the stack never goes
-//            down.
-//
-// Re-runnable: every run picks currently-free cells.
-// Run: node test/live-verification.mjs   (local stack up; reads .env)
-// Exit code 0 = all phases pass.
+// Ticket 011 wire verification: simulated clients paint against the local
+// Supabase stack over the wire — adjacent-paint latency, same-cell race with
+// refund, 32-commit load (atomic, monotone versions), realtime-down fallback.
+// Re-runnable: picks free cells each run; reuses four stable accounts.
+// Plain node — kit-env needs the vite pipeline, so .env is parsed here.
+// Run: npm run test:live   (local stack up; exit 0 = all phases pass)
 
 import { execFileSync } from 'node:child_process';
-import { readFileSync } from 'node:fs';
+import { randomBytes } from 'node:crypto';
+import { readFileSync, writeFileSync } from 'node:fs';
 import { createClient } from '@supabase/supabase-js';
 
+// Minimal .env parse (see header: kit-env is unavailable to plain node scripts).
 const env = Object.fromEntries(
 	readFileSync(new URL('../.env', import.meta.url), 'utf8')
 		.split(/\r?\n/)
@@ -49,11 +34,33 @@ function check(ok, label, detail = '') {
 	if (!ok) failures += 1;
 }
 
-const tag = Date.now().toString(36);
+// Stable accounts across runs (no per-run user accumulation). The password is
+// generated once and persisted in a gitignored file so later runs can sign in.
+const PASS_FILE = new URL('./.live-verify-pass', import.meta.url);
+function loadPassword() {
+	try {
+		const existing = readFileSync(PASS_FILE, 'utf8').trim();
+		if (existing) return existing;
+	} catch {
+		/* first run */
+	}
+	const generated = randomBytes(18).toString('base64url');
+	writeFileSync(PASS_FILE, generated, { mode: 0o600 });
+	return generated;
+}
+const PASSWORD = loadPassword();
+
 async function makeUser(name) {
 	const client = createClient(URL_, ANON, { auth: { persistSession: false } });
-	const email = `live-verify-${tag}-${name}@test.invalid`;
-	const { data, error } = await client.auth.signUp({ email, password: 'verify-pass-123' });
+	const email = `live-verify-${name}@test.invalid`;
+	const { data: signIn, error: signInErr } = await client.auth.signInWithPassword({
+		email,
+		password: PASSWORD
+	});
+	if (!signInErr && signIn?.user) {
+		return { name, client, id: signIn.user.id };
+	}
+	const { data, error } = await client.auth.signUp({ email, password: PASSWORD });
 	if (error) throw new Error(`signUp ${name}: ${error.message}`);
 	const signed = await client.rpc('sign_up', { p_display_name: `Verify ${name}` });
 	if (signed.error) throw new Error(`sign_up ${name}: ${signed.error.message}`);
@@ -86,11 +93,29 @@ async function pickFreeCells(anon, districtId, size, n) {
 	return free;
 }
 
+/** Realtime container name: derived from supabase/config.jsonc project_id and
+ * verified against `docker ps` (this machine runs several Supabase stacks —
+ * never assume a hardcoded name). Override: RT_CONTAINER=<name>. */
+function realtimeContainer() {
+	if (process.env.RT_CONTAINER) return process.env.RT_CONTAINER;
+	const cfg = readFileSync(new URL('../supabase/config.jsonc', import.meta.url), 'utf8');
+	const projectId = cfg.match(/"project_id"\s*:\s*"([^"]+)"/)?.[1];
+	const expected = projectId ? `supabase_realtime_${projectId}` : null;
+	const running = execFileSync('docker', ['ps', '--format', '{{.Names}}'], { stdio: 'pipe' })
+		.toString()
+		.split('\n');
+	if (expected && running.includes(expected)) return expected;
+	throw new Error(
+		`cannot locate the realtime container (looked for ${expected ?? '<unknown>'}); set RT_CONTAINER=<name>`
+	);
+}
+
 async function main() {
+	const RT_CONTAINER = realtimeContainer();
 	const users = [];
 	for (const name of ['alice', 'bob', 'cara', 'dan']) users.push(await makeUser(name));
 	const [A, B, C, D] = users;
-	check(users.every((u) => u.id), 'four simulated clients signed up', users.map((u) => u.id).join(' '));
+	check(users.every((u) => u.id), 'four simulated clients ready', users.map((u) => u.id).join(' '));
 
 	// The seeded public district (no owner — anyone may paint on the wire).
 	const anon = createClient(URL_, ANON);
@@ -146,11 +171,8 @@ async function main() {
 
 	const seenCell = (x, y, since = 0) => events.find((e) => e.x === x && e.y === y && e.at >= since);
 
-	// Warm-up: the realtime WAL pipeline is cold on a fresh subscription — the
-	// FIRST broadcast can lag while the server spins up its listener. Paint one
-	// throwaway cell and wait for it, then measure steady-state latency (which
-	// is what the ~2s acceptance criterion describes: two painters actively
-	// painting see each other's cells appear).
+	// Warm-up: the WAL pipeline is cold on a fresh subscription — the first
+	// broadcast can lag. Paint one throwaway cell, then measure steady-state.
 	let warmLatency = null;
 	for (let attempt = 0; attempt < 3 && warmLatency === null; attempt += 1) {
 		const cell = attempt === 0 ? WARM : (await pickFreeCells(anon, DISTRICT, district.size, 1))[0];
@@ -272,9 +294,8 @@ async function main() {
 	// --- Phase 4: realtime-disabled fallback ----------------------------------
 	// Stop ONLY the realtime container (never `supabase stop`): the live
 	// subscription must drop to a non-live status, REST must keep working —
-	// that's exactly the state the app degrades to (DistrictLive reports
-	// 'polling' and the poll loops carry the load). Restart afterwards.
-	const RT_CONTAINER = process.env.RT_CONTAINER ?? 'supabase_realtime_inkcity';
+	// that's the state the app degrades to (DistrictLive → 'polling', poll
+	// loops carry the load). Restart afterwards.
 	const dropped = new Promise((resolve) => {
 		const timer = setTimeout(() => resolve('TIMEOUT(no status)'), 20000);
 		watchChannel.subscribe((status) => {
@@ -294,10 +315,9 @@ async function main() {
 	if (rtStopped) {
 		try {
 			const status = await dropped;
-			// A drop signal (CLOSED/CHANNEL_ERROR/TIMED_OUT) is the clean path;
-			// a silent socket (no transition within the window) is also accepted
-			// — the app's unconditional 15s safety-net re-fetch covers it, which
-			// is exactly the no-broken-state requirement.
+			// A drop signal is the clean path; a silent socket (no transition
+			// within the window) is also accepted — the app's status-aware
+			// safety-net re-fetch covers it.
 			check(
 				status !== 'SUBSCRIBED',
 				'fallback: live subscription drops (or goes silent) when realtime is down',

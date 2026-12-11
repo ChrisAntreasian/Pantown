@@ -9,6 +9,7 @@ import {
 	changeBelongsToDistrict,
 	describePruneLoss,
 	pruneBufferAgainstServer,
+	shouldReconcileOnReload,
 	type PixelChange
 } from './live';
 
@@ -139,6 +140,24 @@ describe('describePruneLoss', () => {
 			ME
 		);
 		expect(describePruneLoss(r)).toBe('1 change already reflected on the server — dropped from the buffer.');
+	});
+});
+
+describe('shouldReconcileOnReload', () => {
+	const base = { districtSelected: true, editMode: true, identified: true, committing: false };
+
+	it('reconciles when the selected district is in edit mode with an identity', () => {
+		expect(shouldReconcileOnReload(base)).toBe(true);
+	});
+
+	it('never prunes while a commit is in flight', () => {
+		expect(shouldReconcileOnReload({ ...base, committing: true })).toBe(false);
+	});
+
+	it('requires selection, edit mode and identity', () => {
+		expect(shouldReconcileOnReload({ ...base, districtSelected: false })).toBe(false);
+		expect(shouldReconcileOnReload({ ...base, editMode: false })).toBe(false);
+		expect(shouldReconcileOnReload({ ...base, identified: false })).toBe(false);
 	});
 });
 

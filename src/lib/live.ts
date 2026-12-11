@@ -1,16 +1,11 @@
-// Live-editing helpers (ticket 011) — pure functions only, no Svelte, no
-// network, no env. The realtime TRANSPORT lives in districtLive.ts; the
-// commit RPCs remain the single source of truth. These helpers answer the
-// one question the client live layer needs: after a remote change lands,
-// which buffered ops are still committable — and which were lost to another
-// painter (cell reverts + toast, never silent).
+// Live-editing helpers (ticket 011) — pure: no Svelte, no network, no env.
+// Transport lives in districtLive.ts; the commit RPCs stay the source of truth.
 
 import { cellKey } from './canvas';
 import type { CommittedLookup, EditOp } from './editBuffer';
 
-/** One WAL change on public.pixels as delivered by Supabase Realtime
- * (postgres_changes payload, loosely typed — the client re-fetches truth
- * from the pixels route; it never trusts the payload for state). */
+/** One WAL change on public.pixels (postgres_changes payload, loosely typed —
+ * clients re-fetch truth; the payload is never trusted for state). */
 export interface PixelChange {
 	eventType: 'INSERT' | 'UPDATE' | 'DELETE' | string;
 	/** New row shape (null for DELETE); fields vary by replica identity. */
@@ -20,8 +15,7 @@ export interface PixelChange {
 }
 
 /** Does a change payload belong to a district? The channel filter already
- * scopes this; the check exists so callers can be defensive and tests can
- * pin the contract (filter strings are built from UUIDs server-side too). */
+ * scopes this; DistrictLive uses it as a defensive second gate. */
 export function changeBelongsToDistrict(change: PixelChange, districtId: string): boolean {
 	const row = change.eventType === 'DELETE' ? change.old : change.new;
 	const id = row?.district_id;
@@ -50,20 +44,11 @@ export interface BufferPruneResult {
 	lostToOthers: number;
 }
 
-/**
- * Reconcile a soft-edit buffer against fresh server truth (ticket 011 task
- * 2): the server always wins. For each buffered op:
- *
- *  - place: keep while the cell is empty or still ours (repaints of our own
- *    pixel stay committable). Drop when the server shows OUR pixel in the
- *    target colour (already done — e.g. our other tab committed it) or
- *    SOMEONE ELSE's pixel (lost the race — `cell_occupied` on commit, so
- *    drop it now and toast instead of paying a round-trip to learn).
- *  - reclaim: keep while the cell still exists and is ours. Drop when the
- *    cell is gone (already reclaimed) or now belongs to someone else.
- *
- * Pure: returns a new Map; the input buffer is never mutated.
- */
+/** Reconcile the soft-edit buffer against fresh server truth (server wins).
+ * `place` is kept while the cell is empty or still ours (other colour = repaint
+ * stands; same colour = already done). `reclaim` is kept while the cell still
+ * exists and is ours. Everything else is lost (worth a toast iff another
+ * painter took it). Pure: returns a new Map, input never mutated. */
 export function pruneBufferAgainstServer(
 	ops: Iterable<EditOp>,
 	committed: CommittedLookup,
@@ -102,9 +87,7 @@ export function pruneBufferAgainstServer(
 	return { ops: kept, lost, lostToOthers };
 }
 
-/** Toast/notice text for a prune result — null when nothing was lost.
- * Kept here (pure) so the wording is unit-tested and consistent across the
- * plane and the canvas page. */
+/** Toast/notice text for a prune result — null when nothing was lost. */
 export function describePruneLoss(result: BufferPruneResult): string | null {
 	if (result.lost.length === 0) return null;
 	const n = result.lost.length;
@@ -117,4 +100,20 @@ export function describePruneLoss(result: BufferPruneResult): string | null {
 			`another painter got there first; ${n - result.lostToOthers} already committed.`;
 	}
 	return `${n} change${plural} already reflected on the server — dropped from the buffer.`;
+}
+
+/** Context for deciding whether a server-truth reload may reconcile the
+ * soft-edit buffer. */
+export interface ReloadReconcileContext {
+	districtSelected: boolean;
+	editMode: boolean;
+	identified: boolean;
+	committing: boolean;
+}
+
+/** Never prune while a commit is in flight: the commit flow reconciles the
+ * buffer against fresh server state itself, and a prune toast would clobber
+ * its error notices. */
+export function shouldReconcileOnReload(ctx: ReloadReconcileContext): boolean {
+	return ctx.districtSelected && ctx.editMode && ctx.identified && !ctx.committing;
 }

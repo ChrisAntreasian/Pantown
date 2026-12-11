@@ -161,7 +161,7 @@
 				{#if feed.liveStatus === 'live'}
 					<span class="live-on">● live</span>
 				{:else if feed.liveStatus === 'polling'}
-					<span class="live-poll">polling — realtime offline</span>
+					<span class="live-poll">polling — reconnecting…</span>
 				{/if}
 				{#if feed.painterCount > 0}
 					<span class="painters">{feed.painterCount} painting here</span>
