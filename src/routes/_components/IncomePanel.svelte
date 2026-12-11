@@ -1,30 +1,38 @@
 <script lang="ts">
-	// "Ink at work" income dashboard — extracted from the landing page
-	// (ticket 015). Reads /api/income once a profile exists; the page owns
-	// the /api/me session.
+	// "Ink at work" income dashboard (ticket 015). Reads /api/income once the
+	// drawer section is active and a profile exists.
 	import type { IncomeSummary } from '#lib/canvas';
 	import type { MeResponse } from '../api/me/+server';
+	import { loadJson } from '#lib/loadJson';
 
-	let { me }: { me: MeResponse | null } = $props();
+	let {
+		me,
+		/** Sections stay idle until the drawer has been opened once. */
+		active = true
+	}: {
+		me: MeResponse | null;
+		active?: boolean;
+	} = $props();
 
 	let income = $state<IncomeSummary | null>(null);
 	let incomeLoading = $state(false);
+	let loadError = $state(false);
 
 	async function loadIncome() {
 		incomeLoading = true;
-		try {
-			const res = await fetch('/api/income');
-			const data = res.ok ? ((await res.json()) as IncomeSummary) : null;
-			income = data && data.success ? data : null;
-		} catch {
-			income = null;
-		} finally {
-			incomeLoading = false;
+		loadError = false;
+		const data = await loadJson<IncomeSummary>('/api/income');
+		// Error state stays distinct from "no income data" (CR PR #8).
+		if (data) {
+			income = data;
+		} else {
+			loadError = true;
 		}
+		incomeLoading = false;
 	}
 
-	// Load as soon as a signed-in profile is known (was: loadMe callback).
 	$effect(() => {
+		if (!active) return;
 		if (me?.authenticated && me.profile) void loadIncome();
 	});
 </script>
@@ -35,6 +43,9 @@
 {:else}
 	{#if incomeLoading}
 		<p class="muted">measuring ink…</p>
+	{:else if loadError}
+		<p class="error-text" role="alert">couldn't load your income</p>
+		<button type="button" class="retry" onclick={() => void loadIncome()}>retry</button>
 	{:else if !income}
 		<p class="muted">no income data</p>
 	{:else}
@@ -94,6 +105,24 @@
 		font-size: 0.875rem;
 	}
 
+	.error-text {
+		font-size: 0.875rem;
+		color: #ffb3b3;
+	}
+
+	.retry {
+		font: inherit;
+		font-size: 0.8125rem;
+		margin-top: 0.25rem;
+		padding: 0.5rem 0.75rem;
+		min-height: 2.5rem;
+		border: 1px solid rgba(255, 255, 255, 0.3);
+		border-radius: 0.375rem;
+		background: transparent;
+		color: inherit;
+		cursor: pointer;
+	}
+
 	.stats {
 		margin: 0;
 		display: flex;
@@ -105,7 +134,7 @@
 		display: flex;
 		justify-content: space-between;
 		align-items: baseline;
-		gap: 0.5rem;
+		gap: var(--space-2);
 	}
 
 	.stats dt {

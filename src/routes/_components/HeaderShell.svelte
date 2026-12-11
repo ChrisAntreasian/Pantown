@@ -7,19 +7,38 @@
 		me,
 		meLoading,
 		onSignIn,
-		onSignOut
+		onSignOut,
+		/** Drawer wiring is all-or-nothing: either both props or neither. */
+		onToggleDrawer,
+		drawerOpen
 	}: {
 		me: MeResponse | null;
 		meLoading: boolean;
 		onSignIn: () => void;
 		onSignOut: () => void;
-	} = $props();
+	} & (
+		| { onToggleDrawer?: undefined; drawerOpen?: undefined }
+		| { onToggleDrawer: () => void; drawerOpen: boolean }
+	) = $props();
 </script>
 
 <header class="app-header">
 	<div class="bar">
 		<a class="wordmark" href="/">Pantown</a>
 		<div class="account">
+			{#if onToggleDrawer}
+				<button
+					type="button"
+					id="drawer-toggle"
+					class="account-btn drawer-toggle"
+					aria-label="menu"
+					aria-controls="drawer"
+					aria-expanded={drawerOpen}
+					onclick={onToggleDrawer}
+				>
+					{drawerOpen ? 'close' : 'menu'}
+				</button>
+			{/if}
 			{#if meLoading}
 				<span class="user" aria-hidden="true">…</span>
 			{:else if me?.authenticated}
@@ -95,5 +114,10 @@
 
 	.signin {
 		background: #ffd23f;
+	}
+
+	.drawer-toggle {
+		background: rgba(255, 255, 255, 0.15);
+		color: #fff;
 	}
 </style>

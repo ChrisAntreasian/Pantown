@@ -1,16 +1,15 @@
 <script lang="ts">
-	// City landing shell: owns the /api/me session; app-shell header, join/auth
-	// surface, encounters feed and income dashboard live in ./_components. The
-	// flat district list is replaced by the hex plane map.
+	// City landing shell: owns the /api/me session; app-shell header and the
+	// right slide-in drawer (ticket 020 — Ink at Work, Encounters and Favorite
+	// districts live there now) plus the join/auth surface and hex plane map.
 	import { onMount } from 'svelte';
 	import { page } from '$app/state';
 
 	import type { MeResponse } from './api/me/+server';
 	import AuthPanel from './_components/AuthPanel.svelte';
+	import Drawer from './_components/Drawer.svelte';
 	import HeaderShell from './_components/HeaderShell.svelte';
 	import HexPlane from './_components/HexPlane.svelte';
-	import EncounterFeed from './_components/EncounterFeed.svelte';
-	import IncomePanel from './_components/IncomePanel.svelte';
 
 	// Session state (ticket 013): who is signed in, and do they have a profile
 	// yet? Signed-out visitors get the magic-link form; signed-in users without
@@ -23,6 +22,10 @@
 	// surface is reachable via the header's Sign in button, and opens itself for
 	// signed-in users who still need to claim a home base.
 	let showAuth = $state(false);
+
+	// Right slide-in drawer (ticket 020): collapsed by default; the header
+	// toggle and the collapsed edge tab flip it.
+	let drawerOpen = $state(false);
 
 	// Magic-link failure banner, straight off the redirect URL. Handles both our
 	// own `?auth=` flag from /auth/confirm and GoTrue's raw `?error_code=` params
@@ -74,7 +77,14 @@
 	<title>Pantown — city of ink</title>
 </svelte:head>
 
-<HeaderShell {me} {meLoading} onSignIn={openAuth} onSignOut={signOut} />
+<HeaderShell
+	{me}
+	{meLoading}
+	onSignIn={openAuth}
+	onSignOut={signOut}
+	onToggleDrawer={() => (drawerOpen = !drawerOpen)}
+	{drawerOpen}
+/>
 
 <main>
 	{#if authError}
@@ -87,17 +97,11 @@
 		</section>
 	{/if}
 
-	<section class="panel" aria-label="encounters">
-		<EncounterFeed />
-	</section>
-
-	<section class="panel" aria-label="ink at work">
-		<IncomePanel {me} />
-	</section>
-
 	<nav class="plane" aria-label="city map">
 		<HexPlane />
 	</nav>
+
+	<Drawer bind:open={drawerOpen} {me} />
 
 	<footer class="admin-foot">
 		<!-- Gated server-side on the session (ticket 013). -->
@@ -168,16 +172,7 @@
 	}
 
 	@media (min-width: 48rem) {
-		/* Tablet and up: income dashboard beside the district list. */
-		main {
-			flex-direction: row;
-			flex-wrap: wrap;
-			align-items: flex-start;
-			justify-content: center;
-			gap: var(--space-4);
-			padding-top: 8vh;
-		}
-
+		/* Tablet and up: the plane gets more height. */
 		nav.plane {
 			height: 80dvh;
 		}
