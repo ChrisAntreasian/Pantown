@@ -15,13 +15,21 @@
 
 	let encounters = $state<AdminEncounter[]>([]);
 	let loaded = $state(false);
+	let loadError = $state<string | null>(null);
 	let districts = $state<{ id: string; name: string }[]>([]);
 
 	async function loadEncounters() {
-		const res = await fetch('/api/admin/encounters');
-		const body = (await res.json()) as { encounters?: AdminEncounter[] };
-		encounters = body.encounters ?? [];
-		loaded = true;
+		// Outage must never render as "nothing scheduled" (ticket 022).
+		loadError = null;
+		try {
+			const res = await fetch('/api/admin/encounters');
+			if (!res.ok) throw new Error(`request failed (${res.status})`);
+			const body = (await res.json()) as { encounters?: AdminEncounter[] };
+			encounters = body.encounters ?? [];
+			loaded = true;
+		} catch {
+			loadError = 'could not load the encounter list';
+		}
 	}
 
 	// Mounts when its tab opens — same lazy-load timing as before extraction
@@ -164,7 +172,9 @@
 
 <section class="panel" aria-label="encounter list">
 	<h2>Encounters</h2>
-	{#if !loaded}
+	{#if loadError}
+		<p class="load-error" role="alert">{loadError} <button type="button" onclick={() => void loadEncounters()}>retry</button></p>
+	{:else if !loaded}
 		<p class="muted">loading…</p>
 	{:else if encounters.length === 0}
 		<p class="muted">nothing scheduled</p>
@@ -386,6 +396,24 @@
 	.muted {
 		opacity: 0.65;
 		font-size: 0.875rem;
+	}
+
+	.load-error {
+		margin: 0 0 0.5rem;
+		color: #ffb3b3;
+		font-size: 0.875rem;
+	}
+
+	.load-error button {
+		font: inherit;
+		font-weight: 600;
+		padding: 0.3rem 0.7rem;
+		min-height: 2rem;
+		border-radius: 0.375rem;
+		border: none;
+		cursor: pointer;
+		background: #ffd23f;
+		color: #222;
 	}
 
 	.badge {

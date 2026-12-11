@@ -6,9 +6,15 @@
 import type { RequestHandler } from './$types';
 import { sbSelectAll } from '#lib/server/supabase';
 import { renderTileSvg } from '#lib/server/tile';
+import { UUID_RE } from '#lib/server/uuid';
 import type { DistrictInfo, PixelRow } from '#lib/canvas';
 
 export const GET: RequestHandler = async ({ params, request }) => {
+	// Validate before ANY filter string is built (ticket 022).
+	if (!UUID_RE.test(params.id)) {
+		return new Response('Invalid district id', { status: 400 });
+	}
+
 	const districts = await sbSelectAll<DistrictInfo>(
 		'districts',
 		`id=eq.${params.id}&select=id,name,size,base_color,pixel_version`

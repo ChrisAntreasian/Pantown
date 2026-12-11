@@ -14,6 +14,14 @@ describe('claims helpers', () => {
 		expect(minNextBid(100, 0)).toBe(100);
 	});
 
+	it('minNextBid lifts to the reserve when the high bid is below it (ticket 022)', () => {
+		// place_bid requires >= reserve AND > current_high_bid: a high bid of
+		// 40 against a 100 reserve means the next valid bid is 100, not 41.
+		expect(minNextBid(100, 40)).toBe(100);
+		expect(minNextBid(100, 99)).toBe(100);
+		expect(minNextBid(0, 0)).toBe(1);
+	});
+
 	it('minNextBid outbids the current high bid by one token', () => {
 		expect(minNextBid(100, 149)).toBe(150);
 		expect(minNextBid(100, 500)).toBe(501);

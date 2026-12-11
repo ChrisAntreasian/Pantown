@@ -7,6 +7,7 @@
 
 	let ledger = $state<LedgerRow[]>([]);
 	let loaded = $state(false);
+	let loadError = $state<string | null>(null);
 	let profile = $state('');
 	let feeKind = $state('');
 	let from = $state('');
@@ -14,15 +15,22 @@
 	let profiles = $state<ProfileInfo[]>([]);
 
 	async function loadLedger() {
+		// Outage must never render as "no rows yet" (ticket 022).
+		loadError = null;
 		const q = new URLSearchParams({ limit: '50' });
 		if (profile) q.set('profile', profile);
 		if (feeKind.trim()) q.set('fee_kind', feeKind.trim());
 		if (from) q.set('from', from);
 		if (to) q.set('to', to);
-		const res = await fetch(`/api/admin/ledger?${q}`);
-		const body = (await res.json()) as { ledger?: LedgerRow[] };
-		ledger = body.ledger ?? [];
-		loaded = true;
+		try {
+			const res = await fetch(`/api/admin/ledger?${q}`);
+			if (!res.ok) throw new Error(`request failed (${res.status})`);
+			const body = (await res.json()) as { ledger?: LedgerRow[] };
+			ledger = body.ledger ?? [];
+			loaded = true;
+		} catch {
+			loadError = 'could not load the ledger';
+		}
 	}
 
 	// Mounts when its tab opens — same lazy-load timing as before extraction
@@ -68,7 +76,9 @@
 	</label>
 	<button type="button" onclick={() => void loadLedger()}>apply</button>
 </div>
-{#if !loaded}
+{#if loadError}
+	<p class="load-error" role="alert">{loadError} <button type="button" onclick={() => void loadLedger()}>retry</button></p>
+{:else if !loaded}
 	<p class="muted">loading…</p>
 {:else if ledger.length === 0}
 	<p class="muted">no matching rows</p>
@@ -100,6 +110,24 @@
 	.muted {
 		opacity: 0.65;
 		font-size: 0.875rem;
+	}
+
+	.load-error {
+		margin: 0 0 0.5rem;
+		color: #ffb3b3;
+		font-size: 0.875rem;
+	}
+
+	.load-error button {
+		font: inherit;
+		font-weight: 600;
+		padding: 0.3rem 0.7rem;
+		min-height: 2rem;
+		border-radius: 0.375rem;
+		border: none;
+		cursor: pointer;
+		background: #ffd23f;
+		color: #222;
 	}
 
 	.badge {

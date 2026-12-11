@@ -6,12 +6,21 @@
 
 	let audit = $state<AuditRow[]>([]);
 	let loaded = $state(false);
+	let loadError = $state<string | null>(null);
 
 	async function loadAudit() {
-		const res = await fetch('/api/admin/audit?limit=50');
-		const body = (await res.json()) as { audit?: AuditRow[] };
-		audit = body.audit ?? [];
-		loaded = true;
+		// Outage must never render as "no rows yet" (ticket 022): surface the
+		// failure and offer a retry, canvas feed.loadError pattern.
+		loadError = null;
+		try {
+			const res = await fetch('/api/admin/audit?limit=50');
+			if (!res.ok) throw new Error(`request failed (${res.status})`);
+			const body = (await res.json()) as { audit?: AuditRow[] };
+			audit = body.audit ?? [];
+			loaded = true;
+		} catch {
+			loadError = 'could not load the audit log';
+		}
 	}
 
 	// Mounts when its tab opens — same lazy-load timing as before extraction
@@ -23,7 +32,9 @@
 
 <h2>Admin audit log</h2>
 <p class="muted">Who did what, when — newest first.</p>
-{#if !loaded}
+{#if loadError}
+	<p class="load-error" role="alert">{loadError} <button type="button" onclick={() => void loadAudit()}>retry</button></p>
+{:else if !loaded}
 	<p class="muted">loading…</p>
 {:else if audit.length === 0}
 	<p class="muted">no audited actions yet</p>
@@ -53,6 +64,24 @@
 	.muted {
 		opacity: 0.65;
 		font-size: 0.875rem;
+	}
+
+	.load-error {
+		margin: 0 0 0.5rem;
+		color: #ffb3b3;
+		font-size: 0.875rem;
+	}
+
+	.load-error button {
+		font: inherit;
+		font-weight: 600;
+		padding: 0.3rem 0.7rem;
+		min-height: 2rem;
+		border-radius: 0.375rem;
+		border: none;
+		cursor: pointer;
+		background: #ffd23f;
+		color: #222;
 	}
 
 	.audit-list {
