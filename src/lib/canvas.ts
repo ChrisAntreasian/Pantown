@@ -136,6 +136,13 @@ export interface CanvasParams {
 	pixel_ink_cost: number;
 	place_tax_percent: number;
 	reclaim_tax_percent: number;
+	/**
+	 * Flat per-reclaim ink fee from the district's reclaim_cost rule (ticket
+	 * 021); absent/0 = none. pixel_ink_cost/place_tax_percent/reclaim_tax_
+	 * percent are the district-RESOLVED rates (district value when set, else
+	 * the global fallback) — previews and charge follow the district.
+	 */
+	reclaim_fee?: number;
 }
 
 export interface CanvasState {
@@ -205,4 +212,9 @@ export interface CanvasRpcResult {
 	ink_balance?: number;
 	refunded_ink?: number;
 	refunded_tax?: number;
+	/** District economics (ticket 021): base cost before volume discount,
+	 * discount percent applied, and the flat reclaim fee charged. */
+	base_pixel_cost?: number;
+	discount_pct?: number | null;
+	fee?: number;
 }

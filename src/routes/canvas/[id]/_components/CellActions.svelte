@@ -39,6 +39,9 @@
 	let pendingIsOthers = $derived(Boolean(pixel && pixel.owner_profile_id !== actorId));
 
 	let placeTax = $derived(taxPreview(params.pixel_ink_cost, params.place_tax_percent));
+	// Reclaim preview: recorded-cost approximation (the refund is the pixel's
+	// recorded ink_cost) minus district tax and the district flat fee (021).
+	let reclaimFee = $derived(params.reclaim_fee ?? 0);
 	let reclaimTax = $derived(taxPreview(params.pixel_ink_cost, params.reclaim_tax_percent));
 
 	async function place() {
@@ -104,7 +107,7 @@
 				Repaint {selectedColor} · −{params.pixel_ink_cost + placeTax} ink
 			</button>
 			<button disabled={busy} onclick={reclaim}>
-				Reclaim · +{params.pixel_ink_cost - reclaimTax} ink
+				Reclaim · +{params.pixel_ink_cost - reclaimTax - reclaimFee} ink
 			</button>
 			<button onclick={onClose}>cancel</button>
 		</div>
