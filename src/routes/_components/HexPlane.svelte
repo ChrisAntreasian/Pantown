@@ -5,6 +5,7 @@
 	// the server RPCs stay authoritative throughout.
 
 	import { onMount } from 'svelte';
+	import { PUBLIC_SUPABASE_ANON_KEY, PUBLIC_SUPABASE_URL } from '$app/env/public';
 	import {
 		cellKey,
 		PALETTE,
@@ -22,6 +23,13 @@
 		type CommittedLookup,
 		type EditOp
 	} from '#lib/editBuffer';
+	import { DistrictLive } from '#lib/districtLive';
+	import {
+		describePruneLoss,
+		pruneBufferAgainstServer,
+		shouldReconcileOnReload,
+		type LiveStatus
+	} from '#lib/live';
 	import { hexCorners, pixelToAxial } from '#lib/hex';
 	import {
 		PLANE_DRAW_RADIUS,
@@ -97,22 +105,94 @@
 		loadedPixels = next;
 	}
 
-	/** Fetch pixel rows for one district into the cache (idempotent). */
-	async function ensureDistrictPixels(id: string): Promise<void> {
-		if (pixelStore.has(id) || inFlight.has(id)) return;
+	/** Districts whose forced reload arrived while a fetch was in flight. */
+	const reloadPending = new Set<string>();
+
+	/** Fetch a district's pixel rows (server rows are truth). `force` skips
+	 * the cache check; a force arriving mid-fetch is followed up once so no
+	 * burst is silently dropped. */
+	async function ensureDistrictPixels(id: string, force = false): Promise<void> {
+		if (!force && (pixelStore.has(id) || inFlight.has(id))) return;
+		if (inFlight.has(id)) {
+			if (force) reloadPending.add(id);
+			return;
+		}
 		inFlight.add(id);
 		try {
 			const res = await fetch(`/api/districts/${encodeURIComponent(id)}/pixels`);
 			if (!res.ok) throw new Error(`pixels load failed (${res.status})`);
 			const body = (await res.json()) as { pixels: PixelRow[] };
-			pixelStore.set(id, body.pixels);
-			syncDisplay();
+			applyServerPixels(id, body.pixels);
 		} catch {
-			// best-effort: the next camera settle / mode change retries
+			// best-effort: camera settle / poll tick / next burst retries
 		} finally {
 			inFlight.delete(id);
+			if (reloadPending.delete(id)) void ensureDistrictPixels(id, true);
 		}
 	}
+
+	/** Publish fresh server rows; in Edit mode, reconcile the soft buffer
+	 * against them (server wins, stolen cells revert with a toast). */
+	function applyServerPixels(id: string, pixels: PixelRow[]): void {
+		pixelStore.set(id, pixels);
+		syncDisplay();
+		if (
+			myId === null ||
+			!shouldReconcileOnReload({
+				districtSelected: id === selectedId,
+				editMode: mode === 'edit',
+				identified: true,
+				committing
+			})
+		)
+			return;
+		editCommitted = new Map(pixels.map((p) => [cellKey(p.x, p.y), p]));
+		const pruned = pruneBufferAgainstServer(ops.values(), editCommitted, myId);
+		const notice = describePruneLoss(pruned);
+		if (notice) {
+			ops = pruned.ops;
+			editNotice = notice;
+		}
+	}
+
+	// --- realtime live layer (ticket 011) ----------------------------------
+	let liveStatus = $state<LiveStatus>('off');
+	let painterCount = $state(0);
+
+	// District-scoped Supabase Realtime while a district is open: pixel changes
+	// trigger an immediate reload; presence drives the painter count. The
+	// interval below is the safety net for a silently-dead socket: every 15s
+	// while polling/off, backed off to ~60s (every 4th tick) while live.
+	$effect(() => {
+		const id = selectedId;
+		if (id === null) {
+			liveStatus = 'off';
+			painterCount = 0;
+			return;
+		}
+		const live = new DistrictLive({
+			districtId: id,
+			url: PUBLIC_SUPABASE_URL,
+			anonKey: PUBLIC_SUPABASE_ANON_KEY,
+			onPixelChanges: () => void ensureDistrictPixels(id, true),
+			onPresence: (n) => (painterCount = n),
+			onStatus: (s) => (liveStatus = s)
+		});
+		const stop = live.start();
+		let liveTicks = 0;
+		const poll = setInterval(() => {
+			if (liveStatus !== 'live') liveTicks = 0;
+			else if (++liveTicks < 4) return;
+			liveTicks = 0;
+			void ensureDistrictPixels(id, true);
+		}, 15000);
+		return () => {
+			stop();
+			clearInterval(poll);
+			painterCount = 0;
+			liveStatus = 'off';
+		};
+	});
 
 	/** Viewport-driven loading: districts in the view rect (+1 hex lookahead)
 	 * stream their pixels once zoomed in; the selected district always does. */
@@ -710,7 +790,7 @@
 		// so `pinnedOpen` gating is reliable.
 		window.addEventListener('keydown', onKeydown, true);
 		void loadMeta();
-		// Polled metadata refresh — no WebSockets in MVP.
+		// Plane metadata: plain polling (realtime covers district pixels only).
 		const poll = setInterval(() => void loadMeta(), 15000);
 		return () => {
 			ro.disconnect();
@@ -743,7 +823,23 @@
 	}
 
 	const pinnedScreen = $derived(pinned ? worldToScreen(pinned.wx, pinned.wy) : null);
+
 </script>
+
+<!-- Live badge markup shared within HexPlane only; extract a <LiveChip>
+component (canvas page carries a third variant) under ticket 015. -->
+{#snippet liveRow()}
+	<div class="live-row">
+		{#if liveStatus === 'live' || liveStatus === 'polling'}
+			<span class="live-badge {liveStatus}">
+				{liveStatus === 'live' ? '● live' : 'polling — reconnecting…'}
+			</span>
+		{/if}
+		{#if painterCount > 0}
+			<span class="painters">{painterCount} painting here</span>
+		{/if}
+	</div>
+{/snippet}
 
 <div
 	class="hex-plane"
@@ -918,6 +1014,7 @@
 						<strong>{selectedMeta.name} — edit</strong>
 						<span class="edit-mode-note">soft edits — nothing saved yet</span>
 					</div>
+					{@render liveRow()}
 
 					{#if !confirmOpen && !discardOpen}
 						<div class="tool-row" role="group" aria-label="paint tools">
@@ -1043,6 +1140,7 @@
 				<section class="district-popup" aria-label="district info">
 					<button type="button" class="popup-back" onclick={exitDistrict}>← back</button>
 					<h2>{selectedMeta.name}</h2>
+					{@render liveRow()}
 					<dl>
 						<div>
 							<dt>owner</dt>
@@ -1327,6 +1425,36 @@
 		text-transform: uppercase;
 		letter-spacing: 0.06em;
 		opacity: 0.65;
+	}
+
+	/* --- live/presence indicator (ticket 011) ----------------------------- */
+	.live-row {
+		display: flex;
+		align-items: center;
+		gap: 0.5rem;
+		margin-bottom: 0.4rem;
+		font-size: 0.75rem;
+	}
+
+	.live-badge {
+		padding: 0.1rem 0.45rem;
+		border-radius: 999px;
+		text-transform: uppercase;
+		letter-spacing: 0.06em;
+	}
+
+	.live-badge.live {
+		color: #7ac74f;
+		border: 1px solid #7ac74f55;
+	}
+
+	.live-badge.polling {
+		color: #ffb04f;
+		border: 1px solid #ffb04f55;
+	}
+
+	.painters {
+		opacity: 0.8;
 	}
 
 	.tool-row {

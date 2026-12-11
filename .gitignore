@@ -5,3 +5,6 @@ build/
 .env.local
 .worktrees/
 scratch/
+
+# Live-verification script's reusable test-account password (test/live-verification.mjs)
+test/.live-verify-pass

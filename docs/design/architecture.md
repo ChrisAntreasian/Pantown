@@ -105,9 +105,14 @@ frontend is. Decide after a spike on the tile renderer.
   writes directly — no row-level "optimistic" writes, no client-trusted amounts.
 - **Reads** go through RLS-scoped queries: your wallet/ledger, public tile images,
   district state.
-- **WebSockets: not in MVP.** Tile updates are polled via version/ETag checks (cheap,
-  CDN-cacheable, phone-battery-friendly). Realtime is a later polish once the loop works.
-  (No live editing exists in this game anyway — see §B.)
+- **Realtime transport (shipped — ticket 011).** Pixel updates ride
+  **district-scoped Supabase Realtime**: a `postgres_changes` subscription on
+  `public.pixels` filtered per district, plus a lightweight presence count.
+  Clients re-fetch server truth on events — payloads are never trusted — and all
+  mutation still flows through the commit RPCs above. Polling via version/ETag
+  checks (cheap, CDN-cacheable, phone-battery-friendly) remains the automatic
+  fallback whenever a channel is down or unsubscribed. **No other WebSocket
+  transports** (no cursors, voice, or chat). See the §3 decisions log.
 - **Persistence:** one Postgres database; ledger is append-only; district pixels stored
   per-cell with version columns; tile images are derived cache, regenerable from the DB.
 
@@ -161,7 +166,9 @@ starter-ink home bases · ink taps event-only · email magic-link accounts + eco
 Sybil defense · rent from treasury, tax pool = refund/bonus fund · community consumer bank
 as group objective · **working title: The Faucet** · **all tuning numbers are bank
 parameters, extensible like encounters (parameter registry)** · **live editing committed
-as early feature; per-cell commit RPCs from day one** · **black/white reserved for
+as early feature; per-cell commit RPCs from day one** · **pixel updates ride
+district-scoped Supabase Realtime with polling fallback; no other WebSocket
+transports (ticket 011)** · **black/white reserved for
 god-mode; canvas = middle grey** · **issuance objective-driven + starter grant**.
 
 **Still open:**

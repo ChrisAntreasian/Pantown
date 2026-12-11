@@ -157,6 +157,16 @@
 					<a href="/">sign in from the city page</a> to paint
 				{/if}
 			</span>
+			<span class="live-chip" role="status">
+				{#if feed.liveStatus === 'live'}
+					<span class="live-on">● live</span>
+				{:else if feed.liveStatus === 'polling'}
+					<span class="live-poll">polling — reconnecting…</span>
+				{/if}
+				{#if feed.painterCount > 0}
+					<span class="painters">{feed.painterCount} painting here</span>
+				{/if}
+			</span>
 		</div>
 
 		{#if homeElsewhere && onboarding?.home_district}
@@ -213,7 +223,10 @@
 
 		<p class="hint">
 			Tap a cell, then Place. Taxes: place {feed.canvasState.params.place_tax_percent}%, reclaim
-			{feed.canvasState.params.reclaim_tax_percent}%. Tile updates every {POLL_MS / 1000}s.
+			{feed.canvasState.params.reclaim_tax_percent}%.
+			{feed.liveStatus === 'live'
+				? 'Live updates on — other painters appear as they commit.'
+				: `Tile updates every ${POLL_MS / 1000}s.`}
 		</p>
 	{:else if !feed.loadError}
 		<p>Loading district…</p>
@@ -270,6 +283,26 @@
 
 	.wallet strong {
 		color: #ffd23f;
+	}
+
+	/* live/presence chip (ticket 011) */
+	.live-chip {
+		display: flex;
+		align-items: center;
+		gap: 0.5rem;
+		font-size: 0.75rem;
+	}
+
+	.live-on {
+		color: #7ac74f;
+	}
+
+	.live-poll {
+		color: #ffb04f;
+	}
+
+	.live-chip .painters {
+		opacity: 0.8;
 	}
 
 	.banner {

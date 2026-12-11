@@ -36,7 +36,8 @@ Do not restate these loosely; open the doc and follow it:
   multipliers, integer economy, etc.).
 - **[`docs/design/architecture.md`](docs/design/architecture.md) §E/§E2** — frontend is
   SvelteKit + PWA in TypeScript strict; all mutation flows through server-side database
-  functions; reads via RLS-scoped queries; **no WebSockets in MVP** (polled tile updates).
+  functions; reads via RLS-scoped queries; **pixel updates ride district-scoped
+  Supabase Realtime with polling fallback — no other WebSocket transports** (ticket 011).
 - **[`docs/design/architecture.md`](docs/design/architecture.md) §3** — decisions log and
   remaining open questions. Check it before assuming anything is settled.
 
