@@ -13,15 +13,23 @@
 
 	let parameters = $state<BankParameter[]>([]);
 	let loaded = $state(false);
+	let loadError = $state<string | null>(null);
 	let paramDraft = $state<Record<string, string>>({});
 	let paramBusy = $state<string | null>(null);
 	let paramFeedback = $state<Record<string, { ok: boolean; text: string } | null>>({});
 
 	async function loadParameters() {
-		const res = await fetch('/api/admin/parameters');
-		const body = (await res.json()) as { parameters?: BankParameter[] };
-		parameters = body.parameters ?? [];
-		loaded = true;
+		// Outage must never render as "no rows yet" (ticket 022).
+		loadError = null;
+		try {
+			const res = await fetch('/api/admin/parameters');
+			if (!res.ok) throw new Error(`request failed (${res.status})`);
+			const body = (await res.json()) as { parameters?: BankParameter[] };
+			parameters = body.parameters ?? [];
+			loaded = true;
+		} catch {
+			loadError = 'could not load the parameter registry';
+		}
 	}
 
 	async function saveParameter(key: string) {
@@ -61,7 +69,9 @@
 
 <h2>Bank parameters</h2>
 <p class="muted">Rendered from the registry — a new parameter row appears here with no code change. Only integer parameters are editable (the audited RPC rejects floats).</p>
-{#if !loaded}
+{#if loadError}
+	<p class="load-error" role="alert">{loadError} <button type="button" onclick={() => void loadParameters()}>retry</button></p>
+{:else if !loaded}
 	<p class="muted">loading…</p>
 {:else}
 	<ul class="param-list">
@@ -115,6 +125,24 @@
 	.muted {
 		opacity: 0.65;
 		font-size: 0.875rem;
+	}
+
+	.load-error {
+		margin: 0 0 0.5rem;
+		color: #ffb3b3;
+		font-size: 0.875rem;
+	}
+
+	.load-error button {
+		font: inherit;
+		font-weight: 600;
+		padding: 0.3rem 0.7rem;
+		min-height: 2rem;
+		border-radius: 0.375rem;
+		border: none;
+		cursor: pointer;
+		background: #ffd23f;
+		color: #222;
 	}
 
 	code {

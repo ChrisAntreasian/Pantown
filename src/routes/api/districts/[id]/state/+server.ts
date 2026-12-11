@@ -14,6 +14,7 @@ import {
 	type DistrictEconRow,
 	type GlobalEconDefaults
 } from '#lib/district-econ';
+import { UUID_RE } from '#lib/server/uuid';
 import type {
 	CanvasParams,
 	CanvasState,
@@ -32,6 +33,13 @@ interface DistrictStateRow extends DistrictInfo {
 }
 
 export const GET: RequestHandler = async ({ params, locals }) => {
+	// Validate before ANY filter string is built (ticket 022): params.id is
+	// user input, and raw interpolation into a PostgREST filter is an injection
+	// surface, not just a 404.
+	if (!UUID_RE.test(params.id)) {
+		return json({ error: 'invalid_id' }, { status: 400 });
+	}
+
 	const districts = await sbSelectAll<DistrictStateRow>(
 		'districts',
 		`id=eq.${params.id}&select=id,name,size,base_color,pixel_version,pixel_cost,reclaim_cost,place_tax_pct,reclaim_tax_pct,rent_yield_pct`

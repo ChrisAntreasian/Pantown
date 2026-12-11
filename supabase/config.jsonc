@@ -76,10 +76,14 @@
 
     "seed": {
       // If enabled, seeds the database after migrations during a db reset.
-      "enabled": true,
+      // Disabled (ticket 022): there is no supabase/seed.sql — all seed data
+      // lives in migrations (20261209120100_seed_mvp_defaults.sql), so seeding
+      // is append-only migration history. If a reset-time seed is ever needed,
+      // add the file and re-enable.
+      "enabled": false,
       // Specifies an ordered list of seed files to load during db reset.
       // Supports glob patterns relative to supabase directory: "./seeds/*.sql"
-      "sql_paths": ["./seed.sql"]
+      "sql_paths": []
     },
 
     "network_restrictions": {

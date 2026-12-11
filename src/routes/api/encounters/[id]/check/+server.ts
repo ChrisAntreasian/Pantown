@@ -7,13 +7,14 @@
 import { json } from '@sveltejs/kit';
 import type { RequestHandler } from './$types';
 import { requireSession, userRpc } from '#lib/server/session';
+import { UUID_RE } from '#lib/server/uuid';
 import type { CheckEncounterResult } from '#lib/encounters';
 
 export const POST: RequestHandler = async ({ params, locals }) => {
 	const session = requireSession(locals);
 	if ('error' in session) return session.error;
 
-	if (!/^[0-9a-f-]{36}$/i.test(params.id)) {
+	if (!UUID_RE.test(params.id)) {
 		return json({ success: false, error: 'invalid_id' }, { status: 400 });
 	}
 

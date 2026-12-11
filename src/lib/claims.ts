@@ -113,7 +113,9 @@ export function ownerLabel(
 
 /**
  * Minimum next valid bid — mirrors place_bid's validation: must be >= reserve
- * and > current_high_bid. Integer math only; server remains the authority.
+ * AND > current_high_bid, so the minimum is the max of the two (ticket 022:
+ * a high bid below the reserve used to advertise a minimum place_bid rejects).
+ * Integer math only; server remains the authority.
  */
 export function minNextBid(reserve: number, currentHighBid: number): number {
 	if (!Number.isInteger(reserve) || !Number.isInteger(currentHighBid)) {
@@ -122,7 +124,7 @@ export function minNextBid(reserve: number, currentHighBid: number): number {
 	if (reserve < 0 || currentHighBid < 0) {
 		throw new Error('minNextBid: negative inputs');
 	}
-	return currentHighBid > 0 ? currentHighBid + 1 : reserve;
+	return Math.max(reserve, currentHighBid + 1);
 }
 
 /**
