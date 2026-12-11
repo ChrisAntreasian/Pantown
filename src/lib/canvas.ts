@@ -1,6 +1,8 @@
 // Pure canvas-viewer helpers — no Svelte, no network. Display math only;
 // the server RPCs are the authority — if a preview ever disagrees, the server wins.
 
+import type { VolumeDiscount } from './district-econ';
+
 /** Playable palette — deliberately excludes black/white (concept principle 11). */
 export const PALETTE: readonly string[] = [
 	'ff2d2d', // red
@@ -143,6 +145,8 @@ export interface CanvasParams {
 	 * the global fallback) — previews and charge follow the district.
 	 */
 	reclaim_fee?: number;
+	/** District volume-discount tiers for placement previews; null/absent = off. */
+	volume_discount?: VolumeDiscount | null;
 }
 
 export interface CanvasState {

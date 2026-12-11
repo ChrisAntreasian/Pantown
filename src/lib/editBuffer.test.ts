@@ -1,11 +1,12 @@
-// Ticket 019: soft-edit buffer helpers — intent resolution, integer-only cost
-// preview, server-wins reconciliation, and the commit executor's failure
-// handling (mocked fetch; the RPCs stay the authority).
+// Soft-edit buffer helpers — intent resolution, integer-only cost preview
+// (incl. volume discount), server-wins reconciliation, and the commit
+// executor's failure handling (mocked fetch; the RPCs stay the authority).
 
 import { describe, expect, it, vi } from 'vitest';
 import type { PixelRow } from './canvas';
 import {
 	applyEdit,
+	canEditDistrict,
 	commitEditBuffer,
 	previewEditCosts,
 	reconcileOps,
@@ -96,6 +97,13 @@ describe('applyEdit — intent resolution', () => {
 		expect(r.rejected).toBe('out_of_bounds');
 	});
 
+	it('negative coordinates are refused (out_of_bounds)', () => {
+		const r = applyEdit(new Map(), committed, -1, 0, 64, { type: 'paint', color: 'ffd23f' }, ME);
+		expect(r.rejected).toBe('out_of_bounds');
+		const r2 = applyEdit(new Map(), committed, 0, -2, 64, { type: 'erase' }, ME);
+		expect(r2.rejected).toBe('out_of_bounds');
+	});
+
 	it('applyEdit never mutates the input map', () => {
 		const input = new Map<string, EditOp>();
 		applyEdit(input, committed, 4, 4, 64, { type: 'paint', color: 'ffd23f' }, ME);
@@ -175,6 +183,56 @@ describe('previewEditCosts — integer cost math', () => {
 		expect(() =>
 			previewEditCosts([], new Map(), { ...RATES, pixel_ink_cost: 1.5 })
 		).toThrow(/integer/);
+	});
+
+	it('place previews apply the district volume discount like place_pixel', () => {
+		// Owner already holds 2 pixels; tier at_least 2 → 20% off: cost 10 → 8.
+		const committed: CommittedLookup = new Map([
+			['0,0', row(0, 0, ME)],
+			['0,1', row(0, 1, ME)]
+		]);
+		const ops: EditOp[] = [
+			{ x: 1, y: 0, kind: 'place', color: 'ff0000' },
+			{ x: 2, y: 0, kind: 'place', color: 'ff0000' }
+		];
+		const p = previewEditCosts(
+			ops,
+			committed,
+			{ ...RATES, pixel_ink_cost: 10, volume_discount: { tiers: [{ at_least: 2, discount_pct: 20 }] } },
+			ME
+		);
+		expect(p.inkSpend).toBe(16); // 2 × 8, not 2 × 10
+		expect(p.taxSpend).toBe(0); // floor(8×5/100) = 0 per pixel
+	});
+
+	it('discount tiers can qualify mid-commit as placements land', () => {
+		// Owner holds 1 pixel; tier at_least 2 → first place is full price,
+		// second (holding 2 by then) gets the discount — same count place_pixel
+		// does per write.
+		const committed: CommittedLookup = new Map([['0,0', row(0, 0, ME)]]);
+		const ops: EditOp[] = [
+			{ x: 1, y: 0, kind: 'place', color: 'ff0000' },
+			{ x: 2, y: 0, kind: 'place', color: 'ff0000' }
+		];
+		const p = previewEditCosts(
+			ops,
+			committed,
+			{ pixel_ink_cost: 10, place_tax_percent: 0, reclaim_tax_percent: 0, volume_discount: { tiers: [{ at_least: 2, discount_pct: 50 }] } },
+			ME
+		);
+		expect(p.inkSpend).toBe(15); // 10 + 5
+	});
+
+	it('reclaim ops missing from the snapshot are flagged, not invented', () => {
+		// Stale snapshot: no fabricated fee/tax/refund figures.
+		const ops: EditOp[] = [{ x: 9, y: 9, kind: 'reclaim', color: '' }];
+		const p = previewEditCosts(ops, new Map(), RATES);
+		expect(p.reclaimCount).toBe(1);
+		expect(p.unknownReclaims).toBe(1);
+		expect(p.reclaimFees).toBe(0);
+		expect(p.reclaimTaxes).toBe(0);
+		expect(p.inkRefund).toBe(0);
+		expect(p.totalInkOut).toBe(0);
 	});
 });
 
@@ -256,5 +314,36 @@ describe('commitEditBuffer — sequential writes, stop on failure', () => {
 		expect(out.ok).toBe(false);
 		expect(out.failure?.error).toBe('network');
 		expect(out.succeeded).toHaveLength(0);
+	});
+
+	it('invalid server responses fail the run as rpc_failed', async () => {
+		const fetchFn = vi.fn(async () => new Response('<html>gateway junk</html>', { status: 502 }));
+		const out = await commitEditBuffer(ops, 'd1', fetchFn);
+		expect(out.ok).toBe(false);
+		expect(out.failure?.error).toBe('rpc_failed');
+		expect(out.succeeded).toHaveLength(0);
+		expect(fetchFn).toHaveBeenCalledTimes(1);
+	});
+
+	it('reports progress as ops land', async () => {
+		const seen: Array<[number, number]> = [];
+		const fetchFn = vi.fn(async () => Response.json({ success: true }));
+		const out = await commitEditBuffer(ops, 'd1', fetchFn, (done, total) => seen.push([done, total]));
+		expect(out.ok).toBe(true);
+		expect(seen).toEqual([
+			[1, 3],
+			[2, 3],
+			[3, 3]
+		]);
+	});
+});
+
+describe('canEditDistrict', () => {
+	it('public districts and own districts only', () => {
+		expect(canEditDistrict(ME, null)).toBe(true);
+		expect(canEditDistrict(ME, ME)).toBe(true);
+		expect(canEditDistrict(ME, OTHER)).toBe(false);
+		expect(canEditDistrict(null, null)).toBe(false);
+		expect(canEditDistrict(null, ME)).toBe(false);
 	});
 });

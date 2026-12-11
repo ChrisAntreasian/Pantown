@@ -1,20 +1,8 @@
 <script lang="ts">
-	// The hex plane: districts on an offset-honeycomb (axial) grid, pan (drag)
-	// + zoom (wheel/pinch), Navigate → District → Edit modes, viewport-driven
-	// lazy pixel loading with LRU eviction, click-pinned pixel tooltips with
-	// home-base thumbnail + outline, and the soft-edit buffer (ticket 019):
-	// Edit mode draws into a client-side buffer only — Commit sends the whole
-	// buffered section through the per-pixel RPC routes with a cost preview;
-	// Cancel discards. Server stays authoritative; it wins on disagreement.
-	//
-	// Renderer decision: the plane hosts its OWN SVG renderer — districts are
-	// hexagonal regions, not the per-district square <img> tile, so /canvas/[id]
-	// keeps its existing TileView untouched. Pixels render as SVG rects from the
-	// lazily-fetched rows (same data the outline/tooltip use), which keeps zoom
-	// levels per-view and avoids N tile requests.
-	//
-	// Server-authoritative: everything here is read-only display; mutation
-	// arrives with edit mode. No WebSockets — metadata refresh polls.
+	// The hex plane: districts on an offset-honeycomb (axial) grid with pan
+	// (drag / two-finger), zoom, Navigate → District → Edit modes, lazy pixel
+	// loading, pinned pixel tooltips, and a client-side soft-edit buffer —
+	// the server RPCs stay authoritative throughout.
 
 	import { onMount } from 'svelte';
 	import {
@@ -27,6 +15,7 @@
 	} from '#lib/canvas';
 	import {
 		applyEdit,
+		canEditDistrict,
 		commitEditBuffer,
 		previewEditCosts,
 		reconcileOps,
@@ -45,23 +34,21 @@
 		type PlaneDistrictMeta
 	} from '#lib/plane';
 	import { LruCache } from '#lib/pixelCache';
+	import type { MeResponse } from '../api/me/+server';
 	import type { PlayerPublicInfo } from '../api/players/[id]/+server';
 	import Tooltip from './Tooltip.svelte';
 
+	let { me }: { me: MeResponse | null } = $props();
+
 	// --- geometry constants (world units) -----------------------------------
 	// Districts are drawn smaller than their grid cell so adjacent hexes keep
-	// the "small even gaps" layout rule (design §3). The pixel tile is the
-	// largest square that fits entirely inside the drawn hexagon:
-	// side = √3·R / (1 + √3/2).
+	// small even gaps. The pixel tile is the largest square that fits inside
+	// the drawn hexagon: side = √3·R / (1 + √3/2).
 	const TILE_SIDE = (Math.sqrt(3) * PLANE_DRAW_RADIUS) / (1 + Math.sqrt(3) / 2);
 	const MIN_ZOOM = 0.12;
 	const MAX_ZOOM = 64;
-	/**
-	 * Pixel rows stream in at/above this zoom; below it, shapes only. Set high
-	 * enough that the initial whole-map fit (which can reach ~1.5–4× on small
-	 * screens) never triggers a pixel request — opening the map must not
-	 * request every district's pixels.
-	 */
+	/** Pixel rows stream in at/above this zoom; below it, shapes only — the
+	 * initial whole-map fit must never request every district's pixels. */
 	const PIXEL_LOAD_ZOOM = 8;
 	/** District name labels appear at/above this zoom. */
 	const LABEL_ZOOM = 0.5;
@@ -86,31 +73,12 @@
 	const selectedMeta = $derived(placed.find((d) => d.id === selectedId) ?? null);
 
 	// --- session identity (Edit-mode gate: public or own district) -----------
-	let myId = $state<string | null>(null);
-	async function loadMe() {
-		try {
-			const res = await fetch('/api/me');
-			if (!res.ok) return;
-			const body = (await res.json()) as {
-				authenticated: boolean;
-				profile: { id: string } | null;
-			};
-			myId = body.authenticated && body.profile ? body.profile.id : null;
-		} catch {
-			myId = null;
-		}
-	}
+	const myId = $derived(me?.authenticated && me.profile ? me.profile.id : null);
 
-	/**
-	 * Editable district (design §3 modes table): unowned (public) districts,
-	 * or districts owned by the signed-in user. Another player's owned
-	 * district is read-only from the UI — the RPCs remain the backstop
-	 * (cell_occupied / not_your_pixel) if a crafted request slips through.
-	 */
+	/** Another player's owned district is read-only from the UI — the RPCs
+	 * (cell_occupied / not_your_pixel) remain the backstop. */
 	const canEdit = $derived(
-		myId !== null &&
-			selectedMeta !== null &&
-			(selectedMeta.owner_profile_id === null || selectedMeta.owner_profile_id === myId)
+		myId !== null && selectedMeta !== null && canEditDistrict(myId, selectedMeta.owner_profile_id)
 	);
 
 	// --- lazy pixel cache (LRU store + reactive display mirror) --------------
@@ -134,7 +102,7 @@
 		if (pixelStore.has(id) || inFlight.has(id)) return;
 		inFlight.add(id);
 		try {
-			const res = await fetch(`/api/districts/${id}/pixels`);
+			const res = await fetch(`/api/districts/${encodeURIComponent(id)}/pixels`);
 			if (!res.ok) throw new Error(`pixels load failed (${res.status})`);
 			const body = (await res.json()) as { pixels: PixelRow[] };
 			pixelStore.set(id, body.pixels);
@@ -146,11 +114,8 @@
 		}
 	}
 
-	/**
-	 * Viewport-driven loading (design §3): districts in the view rect (+1 hex
-	 * lookahead) stream their pixels once zoomed in; the selected district
-	 * always does. Far districts fall out via the LRU eviction in the store.
-	 */
+	/** Viewport-driven loading: districts in the view rect (+1 hex lookahead)
+	 * stream their pixels once zoomed in; the selected district always does. */
 	$effect(() => {
 		// Track camera/viewport/selection so pans and zooms re-evaluate.
 		void cam.x;
@@ -189,7 +154,7 @@
 		if (playerCache.has(id)) return;
 		void (async () => {
 			try {
-				const res = await fetch(`/api/players/${id}`);
+				const res = await fetch(`/api/players/${encodeURIComponent(id)}`);
 				if (res.ok) {
 					playerCache.set(id, (await res.json()) as PlayerPublicInfo);
 					playerBump += 1;
@@ -200,7 +165,7 @@
 		})();
 	}
 
-	// --- pinned pixel tooltip (design §7) ------------------------------------
+	// --- pinned pixel tooltip ------------------------------------------------
 	let pinned = $state<{
 		districtId: string;
 		ownerProfileId: string;
@@ -228,7 +193,7 @@
 		return placed.find((d) => d.id === pinnedOwner.home_district_id) ?? null;
 	});
 
-	/** Bright perimeter outline of the pinned user's pixels (§7). */
+	/** Bright perimeter outline of the pinned user's pixels. */
 	const pinnedOutline = $derived.by(() => {
 		void playerBump;
 		if (!pinned) return null;
@@ -241,7 +206,7 @@
 		return pixelPerimeterEdges(cells);
 	});
 
-	// --- soft-edit buffer (ticket 019 / design §8) -----------------------------
+	// --- soft-edit buffer ------------------------------------------------------
 	/** Committed snapshot + resolved rates for the district being edited. */
 	let editRates = $state<CanvasParams | null>(null);
 	let editCommitted = $state<CommittedLookup>(new Map());
@@ -251,20 +216,21 @@
 	let editColor = $state(PALETTE[2]);
 	let editNotice = $state<string | null>(null);
 	let confirmOpen = $state(false);
+	let discardOpen = $state(false);
 	let committing = $state(false);
+	let commitProgress = $state<{ done: number; total: number } | null>(null);
 
-	const editPreview = $derived(
-		editRates
-			? previewEditCosts(ops.values(), editCommitted, {
-				pixel_ink_cost: editRates.pixel_ink_cost,
-				place_tax_percent: editRates.place_tax_percent,
-				reclaim_tax_percent: editRates.reclaim_tax_percent,
-				reclaim_fee: editRates.reclaim_fee
-			})
-		: null
-	);
+	const editPreview = $derived.by(() => {
+		if (!editRates) return null;
+		try {
+			return previewEditCosts(ops.values(), editCommitted, editRates, myId ?? undefined);
+		} catch {
+			// malformed server rates must not crash the plane
+			return null;
+		}
+	});
 
-	/** Pulsing silhouette of the buffered cells (§8: buffer renders distinctly). */
+	/** Pulsing silhouette of the buffered cells. */
 	const bufferOutline = $derived.by(() => {
 		if (mode !== 'edit') return null;
 		const cells = new Set<string>();
@@ -272,20 +238,35 @@
 		return cells.size > 0 ? pixelPerimeterEdges(cells) : null;
 	});
 
+	/** Rates must be non-negative integers (integer money, always). */
+	function hasIntegerRates(p: CanvasParams): boolean {
+		return [p.pixel_ink_cost, p.place_tax_percent, p.reclaim_tax_percent, p.reclaim_fee].every(
+			(v) => v === undefined || (Number.isInteger(v) && v >= 0)
+		);
+	}
+
+	/** Pull the state route (resolved rates + committed pixels) into the
+	 * edit snapshot. Throws on failure or malformed rates. */
+	async function loadDistrictState(districtId: string) {
+		const res = await fetch(`/api/districts/${encodeURIComponent(districtId)}/state`);
+		if (!res.ok) throw new Error(String(res.status));
+		const body = (await res.json()) as CanvasState;
+		if (!hasIntegerRates(body.params)) throw new Error('malformed server rates');
+		editRates = body.params;
+		editCommitted = new Map(body.pixels.map((p) => [cellKey(p.x, p.y), p]));
+		refreshDistrictPixels(body.pixels);
+	}
+
 	/** Enter Edit mode: pull resolved rates + committed pixels (state route). */
 	async function enterEdit() {
 		if (!selectedMeta || !canEdit || committing) return;
 		try {
-			const res = await fetch(`/api/districts/${selectedMeta.id}/state`);
-			if (!res.ok) throw new Error(String(res.status));
-			const body = (await res.json()) as CanvasState;
-			editRates = body.params;
-			editCommitted = new Map(body.pixels.map((p) => [cellKey(p.x, p.y), p]));
-			refreshDistrictPixels(body.pixels);
+			await loadDistrictState(selectedMeta.id);
 			ops = new Map();
 			editTool = 'paint';
 			editNotice = null;
 			confirmOpen = false;
+			discardOpen = false;
 			mode = 'edit';
 		} catch {
 			editNotice = 'Could not load district rates — try again.';
@@ -299,17 +280,29 @@
 		syncDisplay();
 	}
 
-	/** Paint/erase the cell under a pointer position (Edit mode only). */
-	function paintAt(sx: number, sy: number) {
-		if (!selectedMeta || !myId) return;
-		const world = screenToWorld(sx, sy);
-		const tile = {
+	/** The selected district's tile in world coords. */
+	function selectedTile() {
+		if (!selectedMeta) return null;
+		return {
 			x: selectedMeta.x - TILE_SIDE / 2,
 			y: selectedMeta.y - TILE_SIDE / 2,
 			side: TILE_SIDE,
 			cells: selectedMeta.size
 		};
-		const cell = cellFromWorldPoint(world.x, world.y, tile);
+	}
+
+	/** Grid cell under a screen point, or null when outside the tile. */
+	function cellUnderPointer(sx: number, sy: number) {
+		const tile = selectedTile();
+		if (!tile) return null;
+		const world = screenToWorld(sx, sy);
+		return cellFromWorldPoint(world.x, world.y, tile);
+	}
+
+	/** Paint/erase the cell under a pointer position (Edit mode only). */
+	function paintAt(sx: number, sy: number) {
+		if (!selectedMeta || !myId) return;
+		const cell = cellUnderPointer(sx, sy);
 		if (!cell) return;
 		if (editNotice) editNotice = null;
 		const r = applyEdit(
@@ -328,29 +321,37 @@
 		if (r.changed) ops = r.ops;
 	}
 
-	/** Commit: preview → confirm → sequential per-pixel RPCs → reconcile. */
+	/** Commit: confirm → sequential per-pixel RPCs (with progress) → reconcile. */
 	async function commitBuffer() {
 		if (!selectedMeta || committing || ops.size === 0) return;
 		committing = true;
+		commitProgress = null;
 		editNotice = null;
 		const districtId = selectedMeta.id;
 		const pending = [...ops.values()];
 		try {
-			const outcome = await commitEditBuffer(pending, districtId);
+			const outcome = await commitEditBuffer(pending, districtId, fetch, (done, total) => {
+				commitProgress = { done, total };
+			});
 			// Reconcile against server truth (server wins) — always re-fetch.
-			const res = await fetch(`/api/districts/${districtId}/state`);
-			if (res.ok) {
-				const body = (await res.json()) as CanvasState;
-				editRates = body.params;
-				editCommitted = new Map(body.pixels.map((p) => [cellKey(p.x, p.y), p]));
-				refreshDistrictPixels(body.pixels);
+			let stateOk = false;
+			try {
+				await loadDistrictState(districtId);
+				stateOk = true;
 				if (myId) {
 					const still = reconcileOps(pending, editCommitted, myId);
 					ops = new Map(still.map((o) => [cellKey(o.x, o.y), o]));
 				}
+			} catch {
+				// State refresh failed: drop the ops the server confirmed so a
+				// retry never re-charges them; keep the rest buffered.
+				const done = new Set(outcome.succeeded.map((o) => cellKey(o.x, o.y)));
+				const still = pending.filter((o) => !done.has(cellKey(o.x, o.y)));
+				ops = new Map(still.map((o) => [cellKey(o.x, o.y), o]));
 			}
 			if (outcome.ok) {
 				confirmOpen = false;
+				discardOpen = false;
 				editNotice = null;
 				mode = 'district'; // whole section committed — done
 				return;
@@ -360,10 +361,15 @@
 			editNotice =
 				(spent > 0 ? `${spent} change${spent === 1 ? '' : 's'} committed, then: ` : '') +
 				describeError(f?.error) +
-				' Remaining changes are still buffered — fix and commit again, or Cancel.';
+				' Remaining changes are still buffered — fix and commit again, or Cancel.' +
+				(stateOk ? '' : ' Map refresh failed — preview may be stale.');
+			confirmOpen = false;
+		} catch {
+			editNotice = 'Commit hit an unexpected error — try again.';
 			confirmOpen = false;
 		} finally {
 			committing = false;
+			commitProgress = null;
 		}
 	}
 
@@ -372,9 +378,22 @@
 		if (committing) return;
 		ops = new Map();
 		confirmOpen = false;
+		discardOpen = false;
 		editNotice = null;
 		mode = 'district';
 	}
+
+	/** Cancel entry point (Escape / Cancel button): confirm before discarding
+	 * a non-empty buffer so one stray keypress can't lose all drawing. */
+	function requestCancel() {
+		if (committing) return;
+		if (ops.size > 0) {
+			discardOpen = true;
+			return;
+		}
+		cancelEdit();
+	}
+
 	function screenToWorld(sx: number, sy: number) {
 		return {
 			x: cam.x + (sx - size.w / 2) / cam.zoom,
@@ -397,6 +416,7 @@
 		if (!d) return;
 		selectedId = id;
 		mode = 'district';
+		editNotice = null;
 		pinnedOpen = false;
 		pinned = null;
 		cam.x = d.x;
@@ -410,6 +430,8 @@
 		if (committing) return;
 		ops = new Map();
 		confirmOpen = false;
+		discardOpen = false;
+		editNotice = null;
 		mode = 'navigate';
 		selectedId = null;
 		pinnedOpen = false;
@@ -450,8 +472,8 @@
 		const p = localPoint(e);
 		pointers.set(e.pointerId, p);
 		if (pointers.size === 1 && mode === 'edit') {
-			// Edit mode: single-pointer drag PAINTS into the buffer, not pans
-			// (two-finger pinch still zooms).
+			// Edit mode: single-pointer drag PAINTS into the buffer; two-finger
+			// drag pans and pinch zooms (the only pan path in Edit mode).
 			painting = true;
 			lastPaintKey = null;
 			paintAt(p.x, p.y);
@@ -460,17 +482,23 @@
 		} else if (pointers.size === 1) {
 			drag = { startX: p.x, startY: p.y, camX: cam.x, camY: cam.y, moved: false };
 			pinch = null;
-		} else if (pointers.size === 2) {
+		} else if (pointers.size >= 2) {
+			// A second pointer joins: stop painting so lifting one finger
+			// mid-gesture never resumes an unintended stroke.
+			painting = false;
+			lastPaintKey = null;
 			drag = null;
-			const [a, b] = twoPointers()!;
-			const mid = { x: (a.x + b.x) / 2, y: (a.y + b.y) / 2 };
-			const worldMid = screenToWorld(mid.x, mid.y);
-			pinch = {
-				dist: Math.hypot(a.x - b.x, a.y - b.y) || 1,
-				zoom: cam.zoom,
-				wx: worldMid.x,
-				wy: worldMid.y
-			};
+			if (pointers.size === 2) {
+				const [a, b] = twoPointers()!;
+				const mid = { x: (a.x + b.x) / 2, y: (a.y + b.y) / 2 };
+				const worldMid = screenToWorld(mid.x, mid.y);
+				pinch = {
+					dist: Math.hypot(a.x - b.x, a.y - b.y) || 1,
+					zoom: cam.zoom,
+					wx: worldMid.x,
+					wy: worldMid.y
+				};
+			}
 		}
 	}
 
@@ -485,27 +513,18 @@
 			const mid = { x: (pair[0].x + pair[1].x) / 2, y: (pair[0].y + pair[1].y) / 2 };
 			const nextZoom = clampZoom(pinch.zoom * (dist / pinch.dist));
 			cam.zoom = nextZoom;
-			// Keep the world point captured at pinch start under the fingers.
+			// Keep the world point captured at gesture start under the fingers
+			// — a moving midpoint is the two-finger pan (Edit mode included).
 			cam.x = pinch.wx - (mid.x - size.w / 2) / nextZoom;
 			cam.y = pinch.wy - (mid.y - size.h / 2) / nextZoom;
 			return;
 		}
 		if (painting && pointers.size === 1) {
-			const world = screenToWorld(p.x, p.y);
-			const d = selectedMeta;
-			if (d) {
-				const tile = {
-					x: d.x - TILE_SIDE / 2,
-					y: d.y - TILE_SIDE / 2,
-					side: TILE_SIDE,
-					cells: d.size
-				};
-				const cell = cellFromWorldPoint(world.x, world.y, tile);
-				const key = cell ? cellKey(cell.x, cell.y) : null;
-				if (key && key !== lastPaintKey) {
-					lastPaintKey = key;
-					paintAt(p.x, p.y);
-				}
+			const cell = cellUnderPointer(p.x, p.y);
+			const key = cell ? cellKey(cell.x, cell.y) : null;
+			if (key && key !== lastPaintKey) {
+				lastPaintKey = key;
+				paintAt(p.x, p.y);
 			}
 			return;
 		}
@@ -544,16 +563,12 @@
 			if (d) enterDistrict(d.id);
 			return;
 		}
-		// District mode: pixel pick → pinned owner tooltip (§7).
+		// District mode: pixel pick → pinned owner tooltip.
 		// Edit mode clicks are handled by the paint path, never here.
 		if (!selectedMeta || mode === 'edit') return;
-		const tile = {
-			x: selectedMeta.x - TILE_SIDE / 2,
-			y: selectedMeta.y - TILE_SIDE / 2,
-			side: TILE_SIDE,
-			cells: selectedMeta.size
-		};
-		const cell = cellFromWorldPoint(world.x, world.y, tile);
+		const tile = selectedTile();
+		if (!tile) return;
+		const cell = cellUnderPointer(sx, sy);
 		if (!cell) {
 			pinnedOpen = false;
 			return;
@@ -597,9 +612,9 @@
 		if (e.key !== 'Escape') return;
 		if (pinnedOpen) return; // topmost tooltip consumes it
 		if (mode === 'edit') {
-			// Escape = Cancel (discard buffer, back to District mode).
+			// Escape = Cancel (confirms first when the buffer is non-empty).
 			e.preventDefault();
-			cancelEdit();
+			requestCancel();
 			return;
 		}
 		if (mode === 'district') {
@@ -655,7 +670,7 @@
 		if (!restored) fitToMap();
 	});
 
-	// Persist last camera per session (design §4 — cheap localStorage-style).
+	// Persist last camera per session (sessionStorage, debounced).
 	$effect(() => {
 		const { x, y, zoom } = cam;
 		const timer = setTimeout(() => {
@@ -680,8 +695,7 @@
 		// so `pinnedOpen` gating is reliable.
 		window.addEventListener('keydown', onKeydown, true);
 		void loadMeta();
-		void loadMe();
-		// Polled metadata refresh — no WebSockets in MVP (architecture §E).
+		// Polled metadata refresh — no WebSockets in MVP.
 		const poll = setInterval(() => void loadMeta(), 15000);
 		return () => {
 			ro.disconnect();
@@ -777,8 +791,7 @@
 								/>
 							{/each}
 							{#if mode === 'edit' && d.id === selectedId}
-								<!-- Soft-edit buffer: pulsing overlays, nothing
-									server-side until Commit (§8). -->
+								<!-- Soft-edit buffer: pulsing overlays, nothing server-side yet. -->
 								{#each [...ops.values()] as op (op.x + ':' + op.y)}
 									<rect
 										class={op.kind === 'place' ? 'buffer-place' : 'buffer-erase'}
@@ -862,7 +875,7 @@
 							{#if pinnedHome}
 								<img
 									class="pin-thumb"
-									src="/api/districts/{pinnedOwner.home_district_id}/thumbnail"
+									src={`/api/districts/${encodeURIComponent(pinnedOwner.home_district_id)}/thumbnail`}
 									alt={`${pinnedOwner.display_name}'s home base (${pinnedHome.name})`}
 									width="64"
 									height="64"
@@ -891,7 +904,7 @@
 						<span class="edit-mode-note">soft edits — nothing saved yet</span>
 					</div>
 
-					{#if !confirmOpen}
+					{#if !confirmOpen && !discardOpen}
 						<div class="tool-row" role="group" aria-label="paint tools">
 							<button
 								type="button"
@@ -920,7 +933,9 @@
 
 						<div class="cost-preview">
 							{#if changeCount === 0}
-								<span class="preview-empty">drag to draw — cost preview appears with changes</span>
+								<span class="preview-empty">
+									drag to draw · two fingers pan/zoom — cost preview appears with changes
+								</span>
 							{:else}
 								<span>
 									{changeCount} change{changeCount === 1 ? '' : 's'} ·
@@ -931,13 +946,19 @@
 									{/if} ·
 									{pv.totalInkOut} ink out
 								</span>
+								{#if pv.unknownReclaims > 0}
+									<span class="preview-warn">
+										{pv.unknownReclaims} reclaim{pv.unknownReclaims === 1 ? '' : 's'} not in
+										the loaded map — totals may be off
+									</span>
+								{/if}
 							{/if}
 						</div>
 						{#if editNotice}
 							<p class="edit-notice" role="status">{editNotice}</p>
 						{/if}
 						<div class="edit-actions">
-							<button type="button" class="edit-cancel" onclick={cancelEdit}>Cancel</button>
+							<button type="button" class="edit-cancel" onclick={requestCancel}>Cancel</button>
 							<button
 								type="button"
 								class="edit-commit"
@@ -947,8 +968,24 @@
 								Commit…
 							</button>
 						</div>
+					{:else if discardOpen}
+						<p class="confirm-line">
+							Discard {changeCount} change{changeCount === 1 ? '' : 's'}? Nothing was saved to
+							the server.
+						</p>
+						<div class="edit-actions">
+							<button
+								type="button"
+								class="edit-cancel"
+								onclick={() => (discardOpen = false)}
+							>
+								Keep editing
+							</button>
+							<button type="button" class="edit-commit" onclick={cancelEdit}>
+								Discard
+							</button>
+						</div>
 					{:else}
-						<!-- Explicit confirmation step: totals + Confirm (§8). -->
 						<p class="confirm-line">
 							Commit {changeCount} change{changeCount === 1 ? '' : 's'}?
 							{#if pv.totalInkOut > 0}
@@ -976,7 +1013,11 @@
 								disabled={committing}
 								onclick={() => void commitBuffer()}
 							>
-								{committing ? 'Committing…' : 'Confirm'}
+								{committing
+								? commitProgress
+									? `Committing ${commitProgress.done}/${commitProgress.total}…`
+									: 'Committing…'
+								: 'Confirm'}
 							</button>
 						</div>
 					{/if}
@@ -1001,12 +1042,15 @@
 							<dd>{selectedMeta.pixel_count} / {selectedMeta.size * selectedMeta.size}</dd>
 						</div>
 					</dl>
+					{#if editNotice}
+						<p class="edit-notice" role="alert">{editNotice}</p>
+					{/if}
 					{#if canEdit}
 						<button type="button" class="popup-edit" onclick={() => void enterEdit()}>
 							✎ Edit
 						</button>
 					{/if}
-					<a class="popup-canvas" href="/canvas/{selectedMeta.id}">open full canvas</a>
+					<a class="popup-canvas" href={`/canvas/${encodeURIComponent(selectedMeta.id)}`}>open full canvas</a>
 				</section>
 			{/if}
 		{:else}
@@ -1024,7 +1068,7 @@
 		height: 100%;
 		min-height: 24rem;
 		overflow: hidden;
-		background: #808080; /* canvas base tone (concept.md §2.11) */
+		background: #808080; /* canvas base tone */
 		touch-action: none; /* pan/pinch are handled by pointer events */
 		cursor: grab;
 		user-select: none;
@@ -1208,7 +1252,7 @@
 		cursor: pointer;
 	}
 
-	/* --- soft-edit buffer rendering (§8) ------------------------------------ */
+	/* --- soft-edit buffer rendering ---------------------------------------- */
 	.buffer-place {
 		animation: buffer-pulse 1.2s ease-in-out infinite;
 		pointer-events: none;
@@ -1278,12 +1322,20 @@
 	}
 
 	.tool-row .swatch {
+		position: relative;
 		width: 1.75rem;
 		height: 1.75rem;
 		border-radius: 0.375rem;
 		border: 2px solid transparent;
 		cursor: pointer;
 		padding: 0;
+	}
+
+	/* Invisible extension to a 44px touch target without changing the swatch. */
+	.tool-row .swatch::after {
+		content: '';
+		position: absolute;
+		inset: -0.5rem;
 	}
 
 	.tool-row .swatch.active {
@@ -1295,8 +1347,8 @@
 		color: #f4e7ce;
 		border: 1px solid #666;
 		border-radius: 0.375rem;
-		min-height: 1.75rem;
-		padding: 0 0.5rem;
+		min-height: 2.75rem; /* mobile touch target */
+		padding: 0 0.75rem;
 		font-size: 0.75rem;
 		cursor: pointer;
 	}
@@ -1313,6 +1365,13 @@
 
 	.preview-empty {
 		opacity: 0.6;
+	}
+
+	.preview-warn {
+		display: block;
+		margin-top: 0.15rem;
+		font-size: 0.75rem;
+		color: #ffb04f;
 	}
 
 	.edit-notice {
@@ -1359,6 +1418,16 @@
 
 	@media (min-width: 48rem) {
 		.district-popup {
+			left: 50%;
+			right: auto;
+			transform: translateX(-50%);
+			width: min(28rem, 90%);
+			border-radius: 0.75rem;
+			border: 1px solid #3a3a3a;
+			bottom: 1rem;
+		}
+
+		.edit-sheet {
 			left: 50%;
 			right: auto;
 			transform: translateX(-50%);

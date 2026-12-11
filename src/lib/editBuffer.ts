@@ -1,15 +1,15 @@
-// Soft-edit buffer for Edit mode (ticket 019 / design §8): pure helpers, no
-// Svelte, no network. Drawing in Edit mode only mutates THIS buffer; nothing
-// touches the server until Commit sends each op through the existing
-// per-pixel RPC routes (/api/districts/[id]/pixels), which re-validate
-// everything. Cost/tax previews mirror the server's integer math via
-// taxPreview — the server always wins on disagreement.
-//
-// Buffer shape: one op per cell ("x,y" key) tracking author intent —
-//   place   -> paint/repaint intent (POST place_pixel at commit)
-//   reclaim -> erase-own-pixel intent (DELETE reclaim_pixel at commit)
+// Soft-edit buffer for Edit mode: pure intent resolution, cost preview,
+// reconcile and commit helpers — no Svelte, no network. Buffered ops commit
+// through the existing per-pixel RPC routes; the server stays the authority.
 
-import { cellKey, taxPreview, type CanvasParams, type CanvasRpcResult, type PixelRow } from './canvas';
+import {
+	cellKey,
+	taxPreview,
+	type CanvasParams,
+	type CanvasRpcResult,
+	type PixelRow
+} from './canvas';
+import { discountedPixelCost, type VolumeDiscount } from './district-econ';
 
 /** One buffered intent, keyed by cell. */
 export interface EditOp {
@@ -26,7 +26,7 @@ export type CommittedLookup = Map<string, PixelRow>;
 /** Rates the preview needs — CanvasParams already carries the resolved set. */
 export type EditRates = Pick<
 	CanvasParams,
-	'pixel_ink_cost' | 'place_tax_percent' | 'reclaim_tax_percent' | 'reclaim_fee'
+	'pixel_ink_cost' | 'place_tax_percent' | 'reclaim_tax_percent' | 'reclaim_fee' | 'volume_discount'
 >;
 
 /** Why a buffered action was refused locally (mirrors RPC error codes). */
@@ -48,16 +48,15 @@ export interface ApplyResult {
 	rejected: EditReject | null;
 }
 
+/** Edit gate: a public (unowned) district or the signed-in user's own. */
+export function canEditDistrict(myId: string | null, ownerProfileId: string | null): boolean {
+	return myId !== null && (ownerProfileId === null || ownerProfileId === myId);
+}
+
 /**
- * Apply one buffered action against the committed snapshot. Rules (server
- * semantics mirrored client-side so obviously-failing writes never enter the
- * buffer — the RPCs remain the authority at commit time):
- *   paint  : others' pixels refused (cell_occupied); repainting own/empty is
- *            a place op (the server charges placement again); a queued
- *            reclaim becomes a place (net repaint after erase).
- *   erase  : empty cells refused (pixel_not_found); others' pixels refused
- *            (not_your_pixel); a queued place on a previously-empty cell is
- *            dropped (net zero); on own pixels it queues a reclaim.
+ * Apply one buffered action against the committed snapshot. Mirrors the
+ * server rules client-side so obviously-failing writes never enter the
+ * buffer; the RPCs remain the authority at commit time.
  */
 export function applyEdit(
 	ops: Map<string, EditOp>,
@@ -90,8 +89,7 @@ export function applyEdit(
 	if (row && !mine) return { ops, changed: false, rejected: 'not_your_pixel' };
 	if (existing) {
 		if (existing.kind === 'reclaim') return { ops, changed: false, rejected: null };
-		// Queued place: dropping it is net-zero (empty cell stays empty; own
-		// committed pixel keeps its committed colour).
+		// Queued place on a previously-empty cell: dropping it is net-zero.
 		const next = new Map(ops);
 		next.delete(key);
 		return { ops: next, changed: true, rejected: null };
@@ -102,13 +100,15 @@ export function applyEdit(
 	return { ops: next, changed: true, rejected: null };
 }
 
-/** Integer-safe preview of buffered changes — per-pixel cost at commit (§8 #6). */
+/** Integer-safe preview of buffered changes — the math the RPCs will apply. */
 export interface EditPreview {
 	placeCount: number;
 	reclaimCount: number;
-	/** Ink charged for placements (per-pixel cost, no volume discount). */
+	/** Reclaim ops whose cell is missing from the snapshot — excluded from figures. */
+	unknownReclaims: number;
+	/** Ink charged for placements (district pixel cost after volume discount). */
 	inkSpend: number;
-	/** Place tax on top (taxPreview of cost × place_tax_percent). */
+	/** Place tax on top (taxPreview of discounted cost × place_tax_percent). */
 	taxSpend: number;
 	/** Flat per-reclaim fee (district reclaim_cost rule; 0 when unset). */
 	reclaimFees: number;
@@ -121,21 +121,36 @@ export interface EditPreview {
 }
 
 /**
- * Sum per-pixel cost/tax across the buffered ops. Reclaim previews use the
- * pixel's RECORDED ink_cost (the refund invariant, same as CellActions). All
- * integer math — taxPreview throws on non-integers.
+ * Sum per-pixel cost/tax across the buffered ops with the math place_pixel /
+ * reclaim_pixel will apply — volume-discount tiers included (held-pixel count
+ * tracked like the server's, so tiers can qualify mid-commit).
  */
 export function previewEditCosts(
 	ops: Iterable<EditOp>,
 	committed: CommittedLookup,
-	rates: EditRates
+	rates: EditRates,
+	myId?: string
 ): EditPreview {
-	for (const [k, v] of Object.entries(rates)) {
-		if (v === undefined) continue;
-		if (!Number.isInteger(v)) throw new Error(`previewEditCosts: ${k} must be an integer`);
+	const numeric: [string, number | undefined][] = [
+		['pixel_ink_cost', rates.pixel_ink_cost],
+		['place_tax_percent', rates.place_tax_percent],
+		['reclaim_tax_percent', rates.reclaim_tax_percent],
+		['reclaim_fee', rates.reclaim_fee]
+	];
+	for (const [k, v] of numeric) {
+		if (v !== undefined && !Number.isInteger(v)) {
+			throw new Error(`previewEditCosts: ${k} must be an integer`);
+		}
+	}
+	let owned = 0;
+	if (myId) {
+		for (const row of committed.values()) {
+			if (row.owner_profile_id === myId) owned += 1;
+		}
 	}
 	let placeCount = 0;
 	let reclaimCount = 0;
+	let unknownReclaims = 0;
 	let inkSpend = 0;
 	let taxSpend = 0;
 	let reclaimFees = 0;
@@ -144,20 +159,34 @@ export function previewEditCosts(
 	for (const op of ops) {
 		if (op.kind === 'place') {
 			placeCount += 1;
-			inkSpend += rates.pixel_ink_cost;
-			taxSpend += taxPreview(rates.pixel_ink_cost, rates.place_tax_percent);
+			const cost = discountedPixelCost(
+				rates.pixel_ink_cost,
+				owned,
+				rates.volume_discount ?? null
+			);
+			inkSpend += cost;
+			taxSpend += taxPreview(cost, rates.place_tax_percent);
+			// A place on an empty cell adds to our holdings — the next op may
+			// cross a discount tier, exactly as it would at commit time.
+			if (!committed.has(cellKey(op.x, op.y))) owned += 1;
 		} else {
 			reclaimCount += 1;
 			const row = committed.get(cellKey(op.x, op.y));
-			const recorded = row?.ink_cost ?? rates.pixel_ink_cost;
-			reclaimTaxes += taxPreview(recorded, rates.reclaim_tax_percent);
+			if (!row) {
+				// Stale snapshot — skip rather than fabricate figures.
+				unknownReclaims += 1;
+				continue;
+			}
+			reclaimTaxes += taxPreview(row.ink_cost, rates.reclaim_tax_percent);
 			reclaimFees += rates.reclaim_fee ?? 0;
-			inkRefund += recorded;
+			inkRefund += row.ink_cost;
+			if (myId && row.owner_profile_id === myId) owned -= 1;
 		}
 	}
 	return {
 		placeCount,
 		reclaimCount,
+		unknownReclaims,
 		inkSpend,
 		taxSpend,
 		reclaimFees,
@@ -177,7 +206,7 @@ export function reconcileOps(
 	for (const op of ops) {
 		const row = committed.get(cellKey(op.x, op.y));
 		if (op.kind === 'place') {
-			// Satisfied only when the server now shows our pixel in the target
+			// Satisfied only when the server shows our pixel in the target
 			// colour; an empty cell means the write never landed — keep it.
 			const done =
 				Boolean(row) &&
@@ -201,19 +230,21 @@ export interface CommitOutcome {
 
 /**
  * Commit the buffer: sequential per-pixel writes through the existing route
- * shells (place_pixel / reclaim_pixel underneath — server re-validates
- * everything, no client-trusted amounts). Stops at the first failure so the
- * caller can reconcile against server truth and keep the rest recoverable.
- * `fetchFn` is injectable for tests; default is global fetch.
+ * shells. Stops at the first failure so the rest stays buffered and
+ * recoverable; `onProgress` reports (done, total) as ops land.
  */
 export async function commitEditBuffer(
 	ops: Iterable<EditOp>,
 	districtId: string,
-	fetchFn: typeof fetch = fetch
+	fetchFn: typeof fetch = fetch,
+	onProgress?: (done: number, total: number) => void
 ): Promise<CommitOutcome> {
+	const pending = [...ops];
+	const total = pending.length;
 	const succeeded: EditOp[] = [];
-	for (const op of ops) {
-		const url = `/api/districts/${districtId}/pixels`;
+	for (let i = 0; i < total; i += 1) {
+		const op = pending[i];
+		const url = `/api/districts/${encodeURIComponent(districtId)}/pixels`;
 		const init: RequestInit =
 			op.kind === 'place'
 				? {
@@ -252,6 +283,7 @@ export async function commitEditBuffer(
 			};
 		}
 		succeeded.push(op);
+		onProgress?.(succeeded.length, total);
 	}
 	return { ok: true, succeeded, failure: null };
 }

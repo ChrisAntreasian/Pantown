@@ -96,7 +96,7 @@
 	</section>
 
 	<nav class="plane" aria-label="city map">
-		<HexPlane />
+		<HexPlane {me} />
 	</nav>
 
 	<footer class="admin-foot">
