@@ -252,3 +252,23 @@ colour picker (free hex, native picker, swatch, palette quick-picks). Gates:
 `npm run check` 0 errors, `npm test` 111/111 (12 new), `supabase db reset`
 clean + SQL smoke tests green (found/fixed two bugs mid-ticket: tiers jsonb
 path, GROUP BY in income summary).
+
+## 2026-12-11 — Ticket 023: per-colour ink + banker-set colour names (done)
+
+Worker on `.worktrees/ticket-023`, branch `ticket/023-per-colour-ink`, commit
+`f374fbf` + report commit; pushed. Foundation only (manager scope decision):
+placement still spends fungible `wallets.ink` — the phase-2 spend switch stays
+out. Migration `20261211130000_per_colour_ink` adds `wallet_ink` (per
+profile×colour credit rows, lowercase-normalised, `amount >= 0` CHECK, RLS
+own-row read), `wallet_ink_balances` (security definer, identity-bound,
+jsonb `{color: amount}`, `{}` when empty; authenticated+service_role EXECUTE
+only) and the global `colour_names` registry (public read, writes only via
+admin RPC). `admin_issue_ink` create-or-replace keeps PR #2's guards, adds
+optional `p_color_name` (validated before any mutation, last banker write
+wins), upsert-credits `wallet_ink`, and its ledger note now states the colour
+grant explicitly. API: `POST /api/admin/issue-ink` accepts `color_name`;
+new `GET /api/colour-names`. Bank panel: optional Colour name input +
+current-name display for the picked colour. Gates: `npm run check` 0 errors,
+`npm test` 126/126 (5 new), `supabase db reset` clean, verification/023.sql
+7/7 (Sunset→Ember demo, case normalisation, invalid names, negatives,
+binding, RLS, grants).
