@@ -16,11 +16,18 @@
 
 	let income = $state<IncomeSummary | null>(null);
 	let incomeLoading = $state(false);
+	let loadError = $state(false);
 
 	async function loadIncome() {
 		incomeLoading = true;
+		loadError = false;
 		const data = await loadJson<IncomeSummary>('/api/income');
-		income = data ?? null;
+		// Error state stays distinct from "no income data" (CR PR #8).
+		if (data) {
+			income = data;
+		} else {
+			loadError = true;
+		}
 		incomeLoading = false;
 	}
 
@@ -36,6 +43,9 @@
 {:else}
 	{#if incomeLoading}
 		<p class="muted">measuring ink…</p>
+	{:else if loadError}
+		<p class="error-text" role="alert">couldn't load your income</p>
+		<button type="button" class="retry" onclick={() => void loadIncome()}>retry</button>
 	{:else if !income}
 		<p class="muted">no income data</p>
 	{:else}
@@ -93,6 +103,24 @@
 	.muted {
 		opacity: 0.65;
 		font-size: 0.875rem;
+	}
+
+	.error-text {
+		font-size: 0.875rem;
+		color: #ffb3b3;
+	}
+
+	.retry {
+		font: inherit;
+		font-size: 0.8125rem;
+		margin-top: 0.25rem;
+		padding: 0.5rem 0.75rem;
+		min-height: 2.5rem;
+		border: 1px solid rgba(255, 255, 255, 0.3);
+		border-radius: 0.375rem;
+		background: transparent;
+		color: inherit;
+		cursor: pointer;
 	}
 
 	.stats {

@@ -21,6 +21,9 @@ export const GET: RequestHandler = async ({ locals }) => {
 		// Page through so a large favourite set is never silently truncated;
 		// the RLS own-row policy scopes every page to the session user.
 		for (let offset = 0; offset < MAX_ROWS; offset += PAGE_SIZE) {
+			// requireSession guarantees locals.supabase is non-null; session.client
+			// is the same instance but typed as RpcClient, so .from() needs the raw
+			// client (the assertion is safe).
 			const { data, error } = await locals.supabase!
 				.from('district_favorites')
 				.select('district_id,created_at')
