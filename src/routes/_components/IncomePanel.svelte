@@ -1,30 +1,31 @@
 <script lang="ts">
-	// "Ink at work" income dashboard — extracted from the landing page
-	// (ticket 015). Reads /api/income once a profile exists; the page owns
-	// the /api/me session.
+	// "Ink at work" income dashboard (ticket 015). Reads /api/income once the
+	// drawer section is active and a profile exists.
 	import type { IncomeSummary } from '#lib/canvas';
 	import type { MeResponse } from '../api/me/+server';
+	import { loadJson } from '#lib/loadJson';
 
-	let { me }: { me: MeResponse | null } = $props();
+	let {
+		me,
+		/** Sections stay idle until the drawer has been opened once. */
+		active = true
+	}: {
+		me: MeResponse | null;
+		active?: boolean;
+	} = $props();
 
 	let income = $state<IncomeSummary | null>(null);
 	let incomeLoading = $state(false);
 
 	async function loadIncome() {
 		incomeLoading = true;
-		try {
-			const res = await fetch('/api/income');
-			const data = res.ok ? ((await res.json()) as IncomeSummary) : null;
-			income = data && data.success ? data : null;
-		} catch {
-			income = null;
-		} finally {
-			incomeLoading = false;
-		}
+		const data = await loadJson<IncomeSummary>('/api/income');
+		income = data ?? null;
+		incomeLoading = false;
 	}
 
-	// Load as soon as a signed-in profile is known (was: loadMe callback).
 	$effect(() => {
+		if (!active) return;
 		if (me?.authenticated && me.profile) void loadIncome();
 	});
 </script>
@@ -105,7 +106,7 @@
 		display: flex;
 		justify-content: space-between;
 		align-items: baseline;
-		gap: 0.5rem;
+		gap: var(--space-2);
 	}
 
 	.stats dt {

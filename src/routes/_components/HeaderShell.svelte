@@ -8,18 +8,18 @@
 		meLoading,
 		onSignIn,
 		onSignOut,
-		/** Optional: flips the right slide-in drawer (ticket 020). When
-		 * provided, a toggle button renders in the header. */
+		/** Drawer wiring is all-or-nothing: either both props or neither. */
 		onToggleDrawer,
-		drawerOpen = false
+		drawerOpen
 	}: {
 		me: MeResponse | null;
 		meLoading: boolean;
 		onSignIn: () => void;
 		onSignOut: () => void;
-		onToggleDrawer?: () => void;
-		drawerOpen?: boolean;
-	} = $props();
+	} & (
+		| { onToggleDrawer?: undefined; drawerOpen?: undefined }
+		| { onToggleDrawer: () => void; drawerOpen: boolean }
+	) = $props();
 </script>
 
 <header class="app-header">
@@ -29,7 +29,10 @@
 			{#if onToggleDrawer}
 				<button
 					type="button"
+					id="drawer-toggle"
 					class="account-btn drawer-toggle"
+					aria-label="menu"
+					aria-controls="drawer"
 					aria-expanded={drawerOpen}
 					onclick={onToggleDrawer}
 				>

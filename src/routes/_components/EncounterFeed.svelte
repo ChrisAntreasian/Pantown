@@ -1,8 +1,6 @@
 <script lang="ts">
-	import { onMount } from 'svelte';
-	// City encounters feed — extracted from the landing page (ticket 015).
-	// "Check" triggers server-side commission detection; nothing is decided
-	// client-side.
+		// City encounters feed (ticket 015): "Check" triggers server-side
+	// commission detection; nothing is decided client-side.
 	import {
 		describeCheckResult,
 		encounterStateLabel,
@@ -11,6 +9,13 @@
 		type EncounterFeedItem
 	} from '#lib/encounters';
 	import BossBanner from './BossBanner.svelte';
+
+	let {
+		/** Sections stay idle until the drawer has been opened once. */
+		active = true
+	}: {
+		active?: boolean;
+	} = $props();
 
 	let encounters = $state<EncounterFeedItem[]>([]);
 	let checkingId = $state<string | null>(null);
@@ -43,9 +48,10 @@
 		}
 	}
 
-	// Mounts with the page — same timing as before extraction (and SSR-safe:
-	// relative-URL fetches must not run eagerly during SSR).
-	onMount(() => {
+	// $effect is client-only, so the relative-URL fetch stays SSR-safe; the
+	// drawer keeps this section idle until first open (CR PR #8).
+	$effect(() => {
+		if (!active) return;
 		loadEncounters();
 	});
 </script>

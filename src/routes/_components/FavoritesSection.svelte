@@ -1,18 +1,25 @@
 <script lang="ts">
-	// Favorite districts (ticket 020, design brief §6): the user's starred
-	// districts (server-persisted via /api/favorites — set_district_favorite
-	// RPC, identity from the session) plus the full district list in a menu
-	// COLLAPSED by default, favourites surfaced first. Star/unstar round-trips
-	// the server before the list updates — no localStorage truth.
+	// Favorite districts (design §6): server-persisted stars plus the full
+	// district menu, collapsed by default, favourites first.
 	import type { MeResponse } from '../api/me/+server';
 	import type { PlaneDistrictMeta } from '#lib/plane';
-	import type { FavoriteRow } from '#lib/favorites';
+	import type { FavoriteRow, FavoritesResponse } from '#lib/favorites';
+	import { loadJson } from '#lib/loadJson';
+	import { loadPlaneBundle } from '#lib/planeCache';
 
-	let { me }: { me: MeResponse | null } = $props();
+	let {
+		me,
+		/** Sections stay idle until the drawer has been opened once. */
+		active = true
+	}: {
+		me: MeResponse | null;
+		active?: boolean;
+	} = $props();
 
 	let favorites = $state<FavoriteRow[]>([]);
 	let districts = $state<PlaneDistrictMeta[]>([]);
 	let loading = $state(false);
+	let loadError = $state(false);
 	/** District ids with a star toggle in flight (idempotency guard). */
 	let busy = $state<Record<string, boolean>>({});
 	/** The full district menu is collapsed by default (design §6). */
@@ -20,26 +27,20 @@
 
 	async function load() {
 		loading = true;
-		try {
-			const [favRes, planeRes] = await Promise.all([
-				fetch('/api/favorites'),
-				fetch('/api/plane')
-			]);
-			if (favRes.ok) {
-				const data = (await favRes.json()) as { success?: boolean; favorites?: FavoriteRow[] };
-				favorites = data.success ? (data.favorites ?? []) : [];
-			}
-			if (planeRes.ok) {
-				districts = ((await planeRes.json()) as PlaneDistrictMeta[]) ?? [];
-			}
-		} catch {
-			// Keep whatever we had.
-		} finally {
-			loading = false;
-		}
+		loadError = false;
+		const [favData, planeData] = await Promise.all([
+			loadJson<FavoritesResponse>('/api/favorites'),
+			loadPlaneBundle().catch(() => undefined)
+		]);
+		if (favData?.success) favorites = favData.favorites ?? [];
+		if (planeData) districts = planeData;
+		// Error state stays distinct from "no favourites yet" (CR PR #8).
+		loadError = !favData?.success || !planeData;
+		loading = false;
 	}
 
 	$effect(() => {
+		if (!active) return;
 		if (me?.authenticated && me.profile) void load();
 		else {
 			favorites = [];
@@ -59,8 +60,8 @@
 		})
 	);
 
-	/** Favourite rows joined with their plane metadata (owner, pixel count).
-	 * flatMap so TypeScript narrows `meta` to non-null inside the list. */
+	/** Favourite rows joined with their plane metadata; rows whose district
+	 * no longer exists drop out of the list. */
 	const favoriteCards = $derived(
 		favorites.flatMap((f) => {
 			const meta = districts.find((d) => d.id === f.district_id) ?? null;
@@ -72,18 +73,17 @@
 		if (busy[districtId]) return;
 		busy[districtId] = true;
 		try {
-			const res = await fetch('/api/favorites', {
+			await fetch('/api/favorites', {
 				method: next ? 'POST' : 'DELETE',
 				body: JSON.stringify({ district_id: districtId })
 			});
-			const data = (await res.json()) as { success?: boolean };
-			// Re-read from the server either way — its state is the truth.
-			if (data.success || res.status === 404) void load();
 		} catch {
-			// Server state unchanged; a reload will resync if needed.
+			// Server state unchanged; the reload below re-syncs from it anyway.
 		} finally {
 			busy[districtId] = false;
 		}
+		// The server is the truth — re-read after every outcome.
+		void load();
 	}
 </script>
 
@@ -91,6 +91,9 @@
 	<p class="muted">sign in to star districts</p>
 {:else if loading}
 	<p class="muted">loading districts…</p>
+{:else if loadError}
+	<p class="error-text" role="alert">couldn't load your districts</p>
+	<button type="button" class="retry" onclick={() => void load()}>retry</button>
 {:else}
 	{#if favoriteCards.length > 0}
 		<ul class="fav-list" aria-label="favorite districts">
@@ -115,8 +118,7 @@
 		<p class="muted">no favourites yet — star districts below</p>
 	{/if}
 
-	<!-- Districts menu: collapsed by default (design §6); the full list stays
-	     reachable here, favourites surfaced first. -->
+	<!-- Districts menu: collapsed by default (design §6), favourites first. -->
 	<button
 		type="button"
 		class="menu-toggle"
@@ -160,6 +162,24 @@
 	.muted {
 		opacity: 0.65;
 		font-size: 0.875rem;
+	}
+
+	.error-text {
+		font-size: 0.875rem;
+		color: #ffb3b3;
+	}
+
+	.retry {
+		font: inherit;
+		font-size: 0.8125rem;
+		margin-top: 0.25rem;
+		padding: 0.5rem 0.75rem;
+		min-height: 2.5rem;
+		border: 1px solid rgba(255, 255, 255, 0.3);
+		border-radius: 0.375rem;
+		background: transparent;
+		color: inherit;
+		cursor: pointer;
 	}
 
 	.fav-list,

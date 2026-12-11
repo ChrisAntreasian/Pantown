@@ -1,23 +1,8 @@
--- ============================================================================
--- Ticket 020 — Right drawer, ink jars, favourites.
--- Adds the minimal server-authoritative pieces the drawer needs:
---   * district_favorites — user-starred districts (own-row RLS; mutations
---     only via the SECURITY DEFINER set_district_favorite RPC),
---   * get_ink_jars(p_user_id) — per-colour {total, deployed} for the jar
---     fill % = deployed / total (design brief §5, decision #2). total = 0
---     simply reports deployed-only; the client renders an empty jar (no
---     divide-by-zero),
---   * set_district_favorite(p_district_id, p_favorited) — star/unstar,
---     identity bound to auth.uid() (no client-supplied actor).
--- Colour-hex convention (ticket 023): storage is lowercase; pixel colours
--- are lower-cased here so 'FF0000' and 'ff0000' can never become two jars.
--- ============================================================================
+-- Ticket 020 — right drawer, ink jars, favourites. Colour-hex convention
+-- (ticket 023): storage is lowercase; every hex read here goes through lower().
 
--- ---------------------------------------------------------------------------
--- district_favorites — one row per (profile, district). No amounts, so no
--- integer-math concerns; RLS own-row reads only, no write policies — every
--- star/unstar goes through the RPC below.
--- ---------------------------------------------------------------------------
+-- district_favorites — one row per (profile, district). No write policies:
+-- every star/unstar goes through the set_district_favorite RPC below.
 create table public.district_favorites (
   profile_id  uuid not null references public.profiles (id) on delete cascade,
   district_id uuid not null references public.districts (id) on delete cascade,
@@ -32,19 +17,9 @@ grant select on public.district_favorites to authenticated;
 create policy district_favorites_own_read on public.district_favorites
   for select to authenticated using (profile_id = auth.uid());
 
--- ---------------------------------------------------------------------------
--- get_ink_jars(p_user_id) -> {success, jars: {color_hex: {total, deployed}}}.
--- total = wallet_ink balance (ticket 023's per-colour credit cache);
--- deployed = count of the user's pixels in that colour (pixels table is the
--- record of what is out in the city). Colours appear if they hold a balance
--- OR any deployed pixel, so an over-deployed/under-cached colour still shows
--- (jar renders empty at fill 0 when total = 0 — §5).
--- Identity binding (003 pattern): a client may only read its own jars;
--- service contexts (auth.uid() NULL) bypass. Security invoker is enough —
--- wallet_ink allows own-row reads and pixels is world-readable. plpgsql
--- (get_income_summary pattern) with a guard clause — the one-shot
--- LANGUAGE SQL CASE form does not parse the nested aggregates cleanly.
--- ---------------------------------------------------------------------------
+-- get_ink_jars: per-colour {total, deployed} (design §5: fill = deployed/total).
+-- Identity binding (003 pattern): clients may only read their own jars; service
+-- contexts bypass. plpgsql on purpose — LANGUAGE SQL fails to parse the aggregates.
 create or replace function public.get_ink_jars(p_user_id uuid)
 returns jsonb
 language plpgsql
@@ -70,13 +45,13 @@ begin
              coalesce(t.amount, 0)   as total,
              coalesce(d.deployed, 0) as deployed
         from (
-          select color_hex from public.wallet_ink where profile_id = p_user_id
+          select lower(color_hex) as color_hex from public.wallet_ink where profile_id = p_user_id
           union
-          select lower(color_hex) from public.pixels
+          select lower(color_hex) as color_hex from public.pixels
            where owner_profile_id = p_user_id
         ) colors
         left join public.wallet_ink t
-          on t.profile_id = p_user_id and t.color_hex = colors.color_hex
+          on t.profile_id = p_user_id and lower(t.color_hex) = colors.color_hex
         left join (
           select lower(color_hex) as color_hex, count(*)::integer as deployed
             from public.pixels
@@ -90,16 +65,12 @@ begin
 end;
 $$;
 
-revoke all on function public.get_ink_jars(uuid) from public, anon;
+revoke all on function public.get_ink_jars(uuid) from public;
 grant execute on function public.get_ink_jars(uuid) to authenticated, service_role;
 
--- ---------------------------------------------------------------------------
--- set_district_favorite(p_district_id, p_favorited) — star/unstar a district
--- for the CALLER. Identity comes from auth.uid() only (no actor parameter —
--- there is nothing to impersonate). Idempotent both ways. SECURITY DEFINER
--- because district_favorites has no write policies; the district-exists check
--- keeps favourites pointing at real districts.
--- ---------------------------------------------------------------------------
+-- set_district_favorite — star/unstar for the CALLER (identity from
+-- auth.uid() only; no actor parameter). Idempotent both ways. SECURITY
+-- DEFINER because district_favorites has no write policies.
 create or replace function public.set_district_favorite(
   p_district_id uuid,
   p_favorited   boolean
@@ -112,8 +83,6 @@ as $$
 declare
   v_uid uuid := auth.uid();
 begin
-  -- RPCs run with the user's access token (013 pattern): no session, no
-  -- starring. (Service contexts have no business favouriting either.)
   if v_uid is null then
     return jsonb_build_object('success', false,
       'error', 'unauthenticated', 'message', 'sign in required');
@@ -139,5 +108,5 @@ begin
 end;
 $$;
 
-revoke all on function public.set_district_favorite(uuid, boolean) from public, anon;
+revoke all on function public.set_district_favorite(uuid, boolean) from public;
 grant execute on function public.set_district_favorite(uuid, boolean) to authenticated;

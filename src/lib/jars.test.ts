@@ -2,7 +2,7 @@
 // total = 0 is an empty jar, never a divide-by-zero).
 
 import { describe, expect, it } from 'vitest';
-import { jarFillFraction } from './jars';
+import { isColorKey, jarFillFraction } from './jars';
 
 describe('jarFillFraction', () => {
 	it('deployed / total', () => {
@@ -24,5 +24,21 @@ describe('jarFillFraction', () => {
 
 	it('negative total is treated as empty', () => {
 		expect(jarFillFraction({ total: -1, deployed: 2 })).toBe(0);
+	});
+});
+
+describe('isColorKey', () => {
+	it('accepts 6-digit hex, any case', () => {
+		expect(isColorKey('ff0000')).toBe(true);
+		expect(isColorKey('FF0000')).toBe(true);
+		expect(isColorKey('0a1b2c')).toBe(true);
+	});
+
+	it('rejects anything else (style-interpolation guard)', () => {
+		expect(isColorKey('f00')).toBe(false);
+		expect(isColorKey('ff00000')).toBe(false);
+		expect(isColorKey('')).toBe(false);
+		expect(isColorKey('ff00; }body{color:red')).toBe(false);
+		expect(isColorKey('gg0000')).toBe(false);
 	});
 });

@@ -172,17 +172,7 @@
 	}
 
 	@media (min-width: 48rem) {
-		/* Tablet and up: the plane gets more height; side panels live in the
-		   right drawer now (ticket 020). */
-		main {
-			flex-direction: row;
-			flex-wrap: wrap;
-			align-items: flex-start;
-			justify-content: center;
-			gap: var(--space-4);
-			padding-top: 8vh;
-		}
-
+		/* Tablet and up: the plane gets more height. */
 		nav.plane {
 			height: 80dvh;
 		}

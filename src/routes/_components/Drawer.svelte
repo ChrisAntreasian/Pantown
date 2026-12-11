@@ -1,9 +1,7 @@
 <script lang="ts">
-	// Right slide-in drawer (ticket 020, design brief §2): the app's side
-	// panel. Sections top-down: Ink at Work (jars + income stats + coming-soon
-	// stub), Encounters, Favorite districts. Slides in from the right; when
-	// collapsed it leaves a small edge tab; the header toggle (HeaderShell)
-	// also opens/closes it. Mobile-first: full height, bounded width on phones.
+	// Right slide-in drawer (design §2): the app's menu surface. Sections
+	// load on first open only; focus goes to the close button on open and is
+	// restored on close; Escape closes while open.
 	import type { MeResponse } from '../api/me/+server';
 	import EncounterFeed from './EncounterFeed.svelte';
 	import FavoritesSection from './FavoritesSection.svelte';
@@ -11,62 +9,98 @@
 	import InkJars from './InkJars.svelte';
 
 	let {
-		/** Drawer visibility (bindable — the header toggle and edge tab flip it). */
 		open = $bindable(false),
 		me
 	}: {
 		open: boolean;
 		me: MeResponse | null;
 	} = $props();
+
+	let closeBtn = $state<HTMLButtonElement | null>(null);
+	let edgeTab = $state<HTMLButtonElement | null>(null);
+	let previouslyFocused: HTMLElement | null = null;
+	/** Sections fetch once the drawer has been opened at least once. */
+	let everOpened = $state(false);
+
+	// Focus management: remember what was focused, focus the close button on
+	// open; the cleanup restores focus when the drawer closes.
+	$effect(() => {
+		if (!open) return;
+		everOpened = true;
+		previouslyFocused = document.activeElement instanceof HTMLElement ? document.activeElement : null;
+		closeBtn?.focus();
+		return () => {
+			if (open) return;
+			const target = previouslyFocused?.isConnected ? previouslyFocused : edgeTab;
+			target?.focus();
+		};
+	});
+
+	// Escape closes the drawer while it is open.
+	$effect(() => {
+		if (!open) return;
+		const onKeydown = (e: KeyboardEvent) => {
+			if (e.key === 'Escape') open = false;
+		};
+		window.addEventListener('keydown', onKeydown);
+		return () => window.removeEventListener('keydown', onKeydown);
+	});
 </script>
 
 <!-- Collapsed state keeps a slim edge tab (design §2: collapsed = tab/edge). -->
 {#if !open}
 	<button
 		type="button"
+		bind:this={edgeTab}
 		class="edge-tab"
-		aria-label="open side panel"
+		aria-label="open menu"
 		onclick={() => (open = true)}
 	>
-		panel
+		menu
 	</button>
 {/if}
 
 <aside
+	id="drawer"
 	class="drawer"
 	class:open
-	aria-label="side panel"
+	aria-label="menu"
 	aria-hidden={!open}
 >
 	<div class="drawer-head">
-		<span class="drawer-title">panel</span>
-		<button type="button" class="close-btn" aria-label="close side panel" onclick={() => (open = false)}>
+		<span class="drawer-title">menu</span>
+		<button
+			type="button"
+			bind:this={closeBtn}
+			class="close-btn"
+			aria-label="close menu"
+			onclick={() => (open = false)}
+		>
 			✕
 		</button>
 	</div>
 
 	<div class="drawer-body">
 		<section class="drawer-section" aria-label="ink at work">
-			<IncomePanel {me} />
+			<IncomePanel {me} active={everOpened} />
 			<h3 class="sub-h">your jars</h3>
-			<InkJars {me} />
+			<InkJars {me} active={everOpened} />
 			<p class="stub-note">more ink-at-work detail coming soon</p>
 		</section>
 
 		<section class="drawer-section" aria-label="encounters">
-			<h2 class="section-h">Encounters</h2>
-			<EncounterFeed />
+			<EncounterFeed active={everOpened} />
 		</section>
 
 		<section class="drawer-section" aria-label="favorite districts">
 			<h2 class="section-h">Favorite districts</h2>
-			<FavoritesSection {me} />
+			<FavoritesSection {me} active={everOpened} />
 		</section>
 	</div>
 </aside>
 
 <style>
-	/* Mobile-first: full-height panel from the right edge; width is sensible
+	/* Mobile-first: full-height panel from the right edge; width is bounded
 	   on phones (88vw capped) and fixed when expanded on larger screens. */
 	.edge-tab {
 		position: fixed;
@@ -158,8 +192,8 @@
 		text-align: left;
 	}
 
-	/* IncomePanel renders its own "Ink at work" heading with the same look;
-	   these styles keep sibling section headings consistent with it. */
+	/* FavoritesSection renders no heading of its own; this keeps its section
+	   heading consistent with the other sections. */
 	.section-h {
 		font-size: 1rem;
 		text-transform: uppercase;

@@ -1,45 +1,49 @@
 <script lang="ts">
-	// Ink jars (ticket 020, design brief §5): one small CSS jar per colour the
-	// user owns; fill height = deployed / total from the server (/api/ink-jars,
-	// get_ink_jars RPC). total = 0 renders an empty jar — no divide-by-zero
-	// (jarFillFraction guards). Tooltip (ticket 017) shows the numbers.
+	// Ink jars (design §5): one CSS jar per colour the user owns; fill =
+	// deployed / total from /api/ink-jars. Total = 0 renders an empty jar.
 	import type { MeResponse } from '../api/me/+server';
-	import type { InkJarsResponse, InkJar } from '#lib/jars';
-	import { jarFillFraction } from '#lib/jars';
+	import type { InkJar, InkJarsResponse } from '#lib/jars';
+	import { isColorKey, jarFillFraction } from '#lib/jars';
+	import { loadJson } from '#lib/loadJson';
 	import Tooltip from './Tooltip.svelte';
 
-	let { me }: { me: MeResponse | null } = $props();
+	let {
+		me,
+		/** Sections stay idle until the drawer has been opened once. */
+		active = true
+	}: {
+		me: MeResponse | null;
+		active?: boolean;
+	} = $props();
 
 	let jars = $state<Record<string, InkJar>>({});
 	let colourNames = $state<Record<string, string>>({});
 	let loading = $state(false);
+	let loadError = $state(false);
 
 	async function load() {
 		loading = true;
-		try {
-			const [jarsRes, namesRes] = await Promise.all([
-				fetch('/api/ink-jars'),
-				fetch('/api/colour-names')
-			]);
-			if (jarsRes.ok) {
-				const data = (await jarsRes.json()) as InkJarsResponse;
-				jars = data.success ? (data.jars ?? {}) : {};
-			}
-			if (namesRes.ok) {
-				const names = (await namesRes.json()) as Array<{ color_hex: string; name: string }>;
-				colourNames = Object.fromEntries(
-					names.map((n) => [n.color_hex.toLowerCase(), n.name])
-				);
-			}
-		} catch {
-			// Keep whatever we had — jars are a dashboard nicety, not critical.
-		} finally {
-			loading = false;
+		loadError = false;
+		const [jarsData, namesData] = await Promise.all([
+			loadJson<InkJarsResponse>('/api/ink-jars'),
+			loadJson<Array<{ color_hex: string; name: string }>>('/api/colour-names')
+		]);
+		// Error state stays distinct from "no jars yet" (CR PR #8).
+		if (jarsData?.success) {
+			jars = jarsData.jars ?? {};
+		} else {
+			loadError = true;
 		}
+		if (namesData) {
+			colourNames = Object.fromEntries(
+				namesData.map((n) => [n.color_hex.toLowerCase(), n.name])
+			);
+		}
+		loading = false;
 	}
 
-	// Load as soon as a signed-in profile is known (same pattern as IncomePanel).
 	$effect(() => {
+		if (!active) return;
 		if (me?.authenticated && me.profile) void load();
 		else jars = {};
 	});
@@ -49,17 +53,21 @@
 	);
 </script>
 
-{#if entries.length === 0}
+{#if loadError}
+	<p class="error-text" role="alert">couldn't measure your ink</p>
+	<button type="button" class="retry" onclick={() => void load()}>retry</button>
+{:else if entries.length === 0}
 	<p class="muted">{loading ? 'measuring ink…' : 'no ink jars yet — issue colours to start'}</p>
 {:else}
 	<ul class="jars" aria-label="ink jars">
 		{#each entries as [color, jar] (color)}
 			{@const fill = jarFillFraction(jar)}
 			{@const label = colourNames[color] ?? `#${color}`}
+			{@const ink = isColorKey(color) ? color : '808080'}
 			<li>
 				<Tooltip placement="top">
 					{#snippet children()}
-						<span class="jar" style={`--ink:#${color}`}>
+						<span class="jar" style={`--ink:#${ink}`}>
 							<span class="jar-fill" style={`height:${fill * 100}%`}></span>
 						</span>
 					{/snippet}
@@ -86,6 +94,24 @@
 		font-size: 0.875rem;
 	}
 
+	.error-text {
+		font-size: 0.875rem;
+		color: #ffb3b3;
+	}
+
+	.retry {
+		font: inherit;
+		font-size: 0.8125rem;
+		margin-top: 0.25rem;
+		padding: 0.5rem 0.75rem;
+		min-height: 2.5rem;
+		border: 1px solid rgba(255, 255, 255, 0.3);
+		border-radius: 0.375rem;
+		background: transparent;
+		color: inherit;
+		cursor: pointer;
+	}
+
 	.jars {
 		list-style: none;
 		padding: 0;
@@ -103,8 +129,7 @@
 		width: 3rem;
 	}
 
-	/* The jar itself (design §5: CSS jar, not vector icon): a div with a fill
-	   layer whose height = fill %. */
+	/* The jar itself (design §5: CSS jar): a fill layer, height = fill %. */
 	.jar {
 		display: flex;
 		align-items: flex-end;
@@ -112,7 +137,7 @@
 		height: 2.75rem;
 		border: 2px solid rgba(255, 255, 255, 0.75);
 		border-top-width: 3px;
-		border-radius: 0.25rem 0.25rem 0.5rem 0.5rem;
+		border-radius: 0.25rem 0.25rem 0.5rem;
 		background: rgba(0, 0, 0, 0.3);
 		overflow: hidden;
 	}
