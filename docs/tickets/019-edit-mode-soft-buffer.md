@@ -1,7 +1,7 @@
 ---
 id: 019
 title: Edit mode — soft-edit buffer with whole-section Commit/Cancel and cost preview
-status: open
+status: done
 created: 2026-12-10
 depends-on: [018]
 user-gated: false
@@ -62,3 +62,68 @@ the existing server-authoritative path, with a cost preview before confirming.
 - Per-stroke commit / partial commits (decided: whole section).
 - District-rate economics (ticket 021).
 - Realtime co-editing broadcast (ticket 011, post-MVP).
+## Report — 2026-12-12
+
+status: done — Edit mode with a client-side soft-edit buffer, whole-section
+Commit (cost preview + explicit confirm) and Cancel, per design §3/§8.
+
+### What landed
+
+- **`src/lib/editBuffer.ts`** (new, pure): `applyEdit` (per-cell intent
+  resolution — place/reclaim, idempotent repaint/erase, local refusal of
+  others' pixels / empty erases / out-of-bounds), `previewEditCosts`
+  (integer per-pixel cost + tax sums via `taxPreview`; reclaim previews use
+  each pixel's recorded `ink_cost` + district `reclaim_fee`), `reconcileOps`
+  (server-wins after commit), `commitEditBuffer` (sequential per-pixel writes
+  through `/api/districts/[id]/pixels`, stops at first failure, injectable
+  fetch for tests).
+- **`HexPlane.svelte`**: third mode `edit`, entered from the district popup
+  only when signed in and the district is unowned (public) or owned by the
+  user (`canEdit`). Tap/drag paints into the buffer (single-pointer drag
+  paints in edit mode instead of panning; pinch still zooms). Pulsing
+  overlays + silhouette outline mark buffered cells. Edit sheet shows live
+  integer cost preview → **Commit…** opens a confirm step with totals →
+  sequential RPCs → refetch state, reconcile buffer against server truth,
+  exit on full success; on failure the error is shown and the buffer stays
+  recoverable. **Cancel/Esc/back** discard with no server writes. Erase uses
+  the same soft-edit → commit flow.
+- **`src/lib/editBuffer.test.ts`** (new): 21 tests — intent rules, per-pixel
+  floor tax math (bulk never rounds), recorded-cost refunds, reconcile,
+  commit happy path/stop-on-failure/network error.
+
+### Gates
+
+- `npm run check` → 0 errors, 0 warnings.
+- `npm test` → 189/189 pass (168 pre-existing + 21 new).
+- Dev smoke (`npm run dev`, port 3001 — 3000 held by sibling): page 200,
+  `/api/plane`, `/api/me`, `/api/districts/[id]/state` all OK with the new
+  component compiled; dev server killed afterwards.
+- Live RPC behaviour (service-role, local stack): place on empty cell →
+  success (2 ink, 0 tax at plaza rates); reclaim another player's pixel →
+  `not_your_pixel`; place over another's pixel → `cell_occupied` with refund;
+  out-of-bounds → refused. Test pixels reclaimed; plaza left empty.
+
+### Divergences / notes for the manager
+
+- Ticket context said district-bound economics are ticket 021 "until then use
+  global rates" — 021 already merged (PR #2), and `/api/districts/[id]/state`
+  returns district-RESOLVED rates, so the preview uses those. No new rates
+  invented; bulk commit is per-pixel cost at commit (decision #6).
+- "Public" has no dedicated column; interpreted as **unowned**
+  (`owner_profile_id IS NULL`, e.g. MVP Plaza). Owned districts (home bases,
+  claimed) count as private. If a zone-level public/private flag is ever
+  added, `canEdit` is the single place to widen.
+- Edit mode additionally requires a signed-in session (commit RPCs are
+  auth-bound; signed-out drawing could never commit).
+- The commit is sequential per-pixel RPCs (schema has no batch RPC); the
+  failure path reconciles against server truth so a partially-committed
+  section stays recoverable. A batched commit RPC would be a future
+  optimisation ticket, not required by the spec.
+- Browser-level click-through of the full draw→confirm→reload loop wasn't
+  possible headless here; the buffer/cost/commit logic is unit-tested and
+  the RPC path was verified live against the shared stack.
+
+### Commits
+
+- `6d5716d` feat(019): Edit mode — soft-edit buffer, whole-section commit
+  with cost preview. PR: https://github.com/ChrisAntreasian/Pantown/pull/7

@@ -272,3 +272,35 @@ current-name display for the picked colour. Gates: `npm run check` 0 errors,
 `npm test` 126/126 (5 new), `supabase db reset` clean, verification/023.sql
 7/7 (Sunset→Ember demo, case normalisation, invalid names, negatives,
 binding, RLS, grants).
+
+## 2026-12-12 — Ticket 019: edit mode with soft-edit buffer (done)
+
+Worker on `.worktrees/ticket-019`, branch `ticket/019-edit-mode-soft-buffer`,
+commit `6d5716d`; pushed, **PR #7** against `main`. Edit mode (design §3/§8)
+extends the 018 plane: District-mode players signed into a public (unowned) or
+own district can draw freely into a client-side buffer
+(`src/lib/editBuffer.ts`: intent resolution, integer per-pixel cost preview via
+`taxPreview`, server-wins reconcile, sequential commit executor) — pulsing
+buffer rendering, cost preview + explicit confirm before Commit, whole-section
+persist through the existing per-pixel RPC routes (server re-validates;
+failures keep the buffer recoverable), Cancel/Esc discard. "Public" =
+`owner_profile_id IS NULL` until a zone flag exists. Rates ride the 021
+district-resolved state route. Gates: `npm run check` 0 errors, `npm test`
+189/189 (21 new), live RPC smoke (not_your_pixel / cell_occupied+refund /
+out_of_bounds) green on the shared stack, test pixels cleaned up.
+
+## 2026-12-12 — Ticket 020: right drawer, ink jars, favourites (done)
+
+Worker on `.worktrees/ticket-020`, branch `ticket/020-drawer-jars-favorites`,
+commit `f1ede18`; pushed, **PR #8** against `main`. The landing page gains the
+right slide-in drawer (design §2): Ink at Work (IncomePanel absorbed + CSS ink
+jars + coming-soon stub), Encounters, Favorite districts; collapsed state is an
+edge tab, toggle in HeaderShell. Jars: fill = deployed/total per colour from
+the new identity-bound `get_ink_jars` RPC (total=0 → empty jar, §5 decision
+#2); Tooltip shows the numbers. Favourites persist server-side
+(`district_favorites` own-row RLS + `set_district_favorite` RPC,
+`/api/favorites` GET/POST/DELETE); all-districts menu collapsed by default,
+favourites first (§6). Gates: `npm run check` 0 errors, `npm test` 180/180
+(12 new), live magic-link session smoke of jars/favourites routes green on the
+shared stack. Gotcha recorded in the ticket: LANGUAGE SQL can't parse that
+CASE+aggregate body — the RPC is plpgsql on purpose.
