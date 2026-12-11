@@ -1,14 +1,14 @@
 <script lang="ts">
 	// City landing shell: owns the /api/me session; app-shell header, join/auth
-	// surface, encounters feed, income dashboard and district list live in
-	// ./_components (tickets 015–016).
+	// surface, encounters feed and income dashboard live in ./_components. The
+	// flat district list is replaced by the hex plane map.
 	import { onMount } from 'svelte';
 	import { page } from '$app/state';
 
 	import type { MeResponse } from './api/me/+server';
 	import AuthPanel from './_components/AuthPanel.svelte';
 	import HeaderShell from './_components/HeaderShell.svelte';
-	import DistrictList from './_components/DistrictList.svelte';
+	import HexPlane from './_components/HexPlane.svelte';
 	import EncounterFeed from './_components/EncounterFeed.svelte';
 	import IncomePanel from './_components/IncomePanel.svelte';
 
@@ -95,8 +95,8 @@
 		<IncomePanel {me} />
 	</section>
 
-	<nav aria-label="districts">
-		<DistrictList />
+	<nav class="plane" aria-label="city map">
+		<HexPlane />
 	</nav>
 
 	<footer class="admin-foot">
@@ -139,6 +139,15 @@
 		max-width: 24rem;
 	}
 
+	/* The plane is the star of the page (design §3): full-bleed on phones,
+	   generous but bounded on larger screens. */
+	nav.plane {
+		max-width: 72rem;
+		height: 70dvh;
+		border-radius: 0.5rem;
+		overflow: hidden;
+	}
+
 	.panel {
 		background: rgba(0, 0, 0, 0.25);
 		border-radius: 0.5rem;
@@ -167,6 +176,10 @@
 			justify-content: center;
 			gap: var(--space-4);
 			padding-top: 8vh;
+		}
+
+		nav.plane {
+			height: 80dvh;
 		}
 
 		.banner {
