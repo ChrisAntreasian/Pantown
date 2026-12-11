@@ -183,6 +183,7 @@
 		const poll = setInterval(() => {
 			if (liveStatus !== 'live') liveTicks = 0;
 			else if (++liveTicks < 4) return;
+			liveTicks = 0;
 			void ensureDistrictPixels(id, true);
 		}, 15000);
 		return () => {
