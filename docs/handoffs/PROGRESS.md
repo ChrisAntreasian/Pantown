@@ -199,3 +199,18 @@
   `supabase db reset` + seed re-run before inviting players so the canvas starts clean.
   Remaining open items (unchanged): GitHub remote for off-machine backup; 011 go/no-go
   and Phase 2 re-rank after playtest.
+
+## 2026-12-12 — Ticket 016: Pantown rename + design tokens + header shell (done)
+
+Worker on `.worktrees/ticket-016`, branch `ticket/016-pantown-header`, commit
+`2c33983` (local only — no remote, push/PR skipped). App renamed The Faucet →
+Pantown across user-facing strings (page titles, PWA manifest); `src/hooks.server.ts`
+keeps its internal `faucet-auth-token` Supabase cookie key deliberately (renaming
+would log out sessions — noted for a future migration ticket). New `src/app.css`
+introduces the design-token foundation (`--space-1..4`, 8px base, body 1rem /
+0.01em tracking) imported from `+layout.svelte`. New `HeaderShell` component:
+full-bleed bar, 1600px inner wrapper, wordmark left, user name / Sign in button
+right. Landing welcome block removed; AuthPanel reachable via the header (auto-opens
+for unclaimed profiles); authError banner moved to page level. Gates: `npm run check`
+0 errors, `npm test` 95/95, dev smoke test renders the new shell (200). Drawer/map
+tickets (017/018/020) untouched.
