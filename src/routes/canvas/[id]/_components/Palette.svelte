@@ -34,11 +34,43 @@
 		padding: 0;
 		background: #3a3a3a; /* base button tone; overridden inline */
 		cursor: pointer;
+		transition:
+			transform 120ms ease-out,
+			box-shadow 120ms ease-out,
+			filter 120ms ease-out,
+			border-color 120ms ease-out;
+	}
+
+	.swatch-btn:hover {
+		filter: saturate(1.16) brightness(1.06);
+		transform: translateY(-1px);
+		box-shadow: 0 4px 12px rgba(0, 0, 0, 0.28);
+	}
+
+	.swatch-btn:active {
+		transform: scale(0.96);
 	}
 
 	.swatch-btn.selected {
 		border-color: #fff;
-		box-shadow: 0 0 0 2px #000;
+		box-shadow:
+			0 0 0 2px #000,
+			0 0 0 5px rgba(255, 210, 63, 0.28),
+			0 8px 18px rgba(0, 0, 0, 0.32);
+		filter: saturate(1.2) brightness(1.08);
+		transform: translateY(-1px);
+	}
+
+	@media (prefers-reduced-motion: reduce) {
+		.swatch-btn {
+			transition: none;
+		}
+
+		.swatch-btn:hover,
+		.swatch-btn:active,
+		.swatch-btn.selected {
+			transform: none;
+		}
 	}
 
 	@media (min-width: 48rem) {

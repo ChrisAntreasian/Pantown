@@ -8,11 +8,15 @@
 		src,
 		size,
 		name,
+		flashCell = null,
+		flashToken = 0,
 		onclick
 	}: {
 		src: string | undefined;
 		size: number;
 		name: string;
+		flashCell?: { x: number; y: number } | null;
+		flashToken?: number;
 		onclick: (event: MouseEvent) => void;
 	} = $props();
 
@@ -72,6 +76,15 @@
 		}}
 	>
 		<img {src} alt="" width={size} height={size} />
+		{#if flashCell && size > 0}
+			{#key flashToken}
+				<div
+					class="tileflash"
+					aria-hidden="true"
+					style="left: {(flashCell.x / size) * 100}%; top: {(flashCell.y / size) * 100}%; width: {100 / size}%; height: {100 / size}%;"
+				></div>
+			{/key}
+		{/if}
 		{#if cursor && size > 0}
 			<div
 				class="tilecursor"
@@ -113,6 +126,27 @@
 		pointer-events: none;
 	}
 
+	.tilewrap .tileflash {
+		position: absolute;
+		box-sizing: border-box;
+		border: 2px solid rgba(255, 210, 63, 0.95);
+		border-radius: 0.125rem;
+		background: rgba(255, 210, 63, 0.3);
+		pointer-events: none;
+		animation: tileflash-pop 320ms ease-out;
+	}
+
+	@keyframes tileflash-pop {
+		from {
+			opacity: 1;
+			transform: scale(0.9);
+		}
+		to {
+			opacity: 0;
+			transform: scale(1.05);
+		}
+	}
+
 	.tilewrap img {
 		display: block;
 		width: 100%;
@@ -121,5 +155,11 @@
 		border: 2px solid #555;
 		border-radius: 0.25rem;
 		user-select: none;
+	}
+
+	@media (prefers-reduced-motion: reduce) {
+		.tilewrap .tileflash {
+			animation: none;
+		}
 	}
 </style>

@@ -128,8 +128,8 @@
 	.actionbar {
 		width: 100%;
 		max-width: 32rem;
-		background: #1e1e1e;
-		border: 1px solid #555;
+		background: linear-gradient(180deg, #242424 0%, #1a1a1a 100%);
+		border: 1px solid #5f5f5f;
 		border-radius: 0.5rem;
 		padding: 0.6rem 0.75rem;
 		font-size: 0.9rem;
@@ -146,14 +146,27 @@
 	}
 
 	.actionbar button {
-		background: #3a3a3a;
-		color: #eee;
+		background: linear-gradient(180deg, #4a4a4a 0%, #353535 100%);
+		color: #f5f5f5;
 		border: 1px solid #666;
 		border-radius: 0.5rem;
 		padding: 0.6rem 0.9rem;
 		font-size: 0.95rem;
 		min-height: 2.5rem; /* mobile touch target */
 		cursor: pointer;
+		transition:
+			transform 120ms ease-out,
+			box-shadow 120ms ease-out,
+			filter 120ms ease-out;
+	}
+
+	.actionbar button:hover:not(:disabled) {
+		filter: brightness(1.08);
+		box-shadow: 0 0 0 1px rgba(255, 255, 255, 0.06);
+	}
+
+	.actionbar button:active:not(:disabled) {
+		transform: scale(0.97);
 	}
 
 	.actionbar button:disabled {
@@ -167,5 +180,16 @@
 		border-radius: 0.2rem;
 		border: 1px solid #000;
 		vertical-align: middle;
+		box-shadow: 0 0 0 1px rgba(255, 255, 255, 0.14);
+	}
+
+	@media (prefers-reduced-motion: reduce) {
+		.actionbar button {
+			transition: none;
+		}
+
+		.actionbar button:active:not(:disabled) {
+			transform: none;
+		}
 	}
 </style>
