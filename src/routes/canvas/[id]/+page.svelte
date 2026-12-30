@@ -43,8 +43,21 @@
 	// interaction state
 	let selectedColor = $state<string>(PALETTE[0]);
 	let pending = $state<{ x: number; y: number } | null>(null);
-	let banner = $state<{ kind: 'error' | 'ok'; text: string } | null>(null);
+	let banner = $state<
+		| {
+				kind: 'error' | 'ok';
+				text: string;
+				/** Rich reward callout for objective-complete moments. */
+				rewards?: ObjectiveReward[];
+				/** Keyed animation token for repeated notices with the same text. */
+				seq: number;
+		  }
+		| null
+	>(null);
 	let bannerTimer: ReturnType<typeof setTimeout> | null = null;
+	let bannerSeq = 0;
+	let lastCommittedCell = $state<{ x: number; y: number } | null>(null);
+	let lastCommittedToken = $state(0);
 
 	let pendingPixel = $derived(
 		pending ? (feed.pixelMap.get(cellKey(pending.x, pending.y)) ?? null) : null
@@ -90,10 +103,7 @@
 			const result = (await res.json()) as CheckObjectivesResult;
 			if (result.success && (result.rewarded?.length ?? 0) > 0) {
 				const rewards = result.rewarded as ObjectiveReward[];
-				showBanner(
-					'ok',
-					rewards.map((r) => `Objective complete: ${r.title} — ${rewardSummary(r)}`).join('\n')
-				);
+				showBanner('ok', `Objective complete${rewards.length > 1 ? 's' : ''}!`, rewards);
 			}
 		} catch {
 			// reward detection is best-effort; the next check retries
@@ -101,8 +111,8 @@
 		await loadOnboarding();
 	}
 
-	function showBanner(kind: 'error' | 'ok', text: string) {
-		banner = { kind, text };
+	function showBanner(kind: 'error' | 'ok', text: string, rewards?: ObjectiveReward[]) {
+		banner = { kind, text, rewards, seq: ++bannerSeq };
 		if (bannerTimer) clearTimeout(bannerTimer);
 		bannerTimer = setTimeout(() => (banner = null), 6000);
 	}
@@ -122,7 +132,12 @@
 
 	/** After a successful cell write: clear selection, refresh, recheck home objectives. */
 	async function onCellCommitted() {
+		const committedCell = pending;
 		pending = null;
+		if (committedCell) {
+			lastCommittedCell = committedCell;
+			lastCommittedToken += 1;
+		}
 		await feed.refresh();
 		if (isHomeDistrict) void checkObjectives();
 	}
@@ -143,7 +158,21 @@
 	{/if}
 
 	{#if banner}
-		<p class="banner {banner.kind}" role="status">{banner.text}</p>
+		{#key banner.seq}
+			<div class="banner {banner.kind}" role="status">
+				<p class="banner-title">{banner.text}</p>
+				{#if banner.rewards && banner.rewards.length > 0}
+					<ul class="reward-list" aria-label="objective rewards">
+						{#each banner.rewards as reward (reward.objective_id)}
+							<li class="reward-item">
+								<span class="reward-name">{reward.title}</span>
+								<span class="reward-value">{rewardSummary(reward)}</span>
+							</li>
+						{/each}
+					</ul>
+				{/if}
+			</div>
+		{/key}
 	{/if}
 
 	{#if feed.canvasState}
@@ -164,12 +193,12 @@
 			</span>
 			<span class="live-chip" role="status">
 				{#if feed.liveStatus === 'live'}
-					<span class="live-on">● live</span>
+					<span class="live-on">● live sync</span>
 				{:else if feed.liveStatus === 'polling'}
-					<span class="live-poll">polling — reconnecting…</span>
+					<span class="live-poll">reconnecting…</span>
 				{/if}
 				{#if feed.painterCount > 0}
-					<span class="painters">{feed.painterCount} painting here</span>
+					<span class="painters">{feed.painterCount} painter{feed.painterCount === 1 ? '' : 's'} active</span>
 				{/if}
 			</span>
 		</div>
@@ -204,6 +233,8 @@
 			src={feed.tileSrc}
 			size={feed.canvasState.district.size}
 			name={feed.canvasState.district.name}
+			flashCell={lastCommittedCell}
+			flashToken={lastCommittedToken}
 			onclick={onTileClick}
 		/>
 
@@ -302,6 +333,9 @@
 
 	/* live/presence chip (ticket 011) */
 	.live-chip {
+		padding: 0.2rem 0.45rem;
+		border-radius: 999px;
+		background: rgba(255, 255, 255, 0.06);
 		display: flex;
 		align-items: center;
 		gap: 0.5rem;
@@ -310,6 +344,7 @@
 
 	.live-on {
 		color: #7ac74f;
+		font-weight: 600;
 	}
 
 	.live-poll {
@@ -318,6 +353,7 @@
 
 	.live-chip .painters {
 		opacity: 0.8;
+		animation: painter-fade-in 220ms ease-out;
 	}
 
 	.banner {
@@ -327,9 +363,43 @@
 		padding: 0.6rem 0.75rem;
 		border-radius: 0.5rem;
 		font-size: 0.9rem;
+		animation: banner-pop 220ms ease-out;
 		/* Ticket 024 item 22: multi-objective reward banners join with '\n' —
 		   actually render the line breaks. */
 		white-space: pre-line;
+	}
+
+	.banner .banner-title {
+		margin: 0;
+		font-weight: 700;
+	}
+
+	.banner .reward-list {
+		list-style: none;
+		padding: 0;
+		margin: 0.45rem 0 0;
+		display: flex;
+		flex-direction: column;
+		gap: 0.35rem;
+	}
+
+	.banner .reward-item {
+		display: flex;
+		justify-content: space-between;
+		gap: 0.5rem;
+		padding: 0.35rem 0.45rem;
+		border-radius: 0.375rem;
+		background: rgba(255, 255, 255, 0.08);
+		font-size: 0.84rem;
+	}
+
+	.banner .reward-name {
+		opacity: 0.9;
+	}
+
+	.banner .reward-value {
+		font-weight: 700;
+		white-space: nowrap;
 	}
 
 	.banner.error {
@@ -356,6 +426,35 @@
 
 	.banner.home-note a {
 		color: #9ecbff;
+	}
+
+	@keyframes banner-pop {
+		from {
+			opacity: 0;
+			transform: translateY(-4px) scale(0.985);
+		}
+		to {
+			opacity: 1;
+			transform: translateY(0) scale(1);
+		}
+	}
+
+	@keyframes painter-fade-in {
+		from {
+			opacity: 0;
+			transform: translateY(-2px);
+		}
+		to {
+			opacity: 0.8;
+			transform: translateY(0);
+		}
+	}
+
+	@media (prefers-reduced-motion: reduce) {
+		.live-chip .painters,
+		.banner {
+			animation: none;
+		}
 	}
 
 	.hint {

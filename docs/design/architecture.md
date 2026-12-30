@@ -174,7 +174,9 @@ god-mode; canvas = middle grey** · **issuance objective-driven + starter grant*
 **Still open:**
 
 1. **Tile granularity** — one tile = one district vs sub-district tiles (perf spike item).
-2. **Live-editing phase placement** — MVP-adjacent early phase vs in MVP (Chris: ok to miss
-   MVP, include early).
-3. **Starter-grant & issuance defaults** — direction agreed; concrete numbers are bank
+2. **Starter-grant & issuance defaults** — direction agreed; concrete numbers are bank
    parameters to tune in playtesting.
+
+**Resolved in implementation:** live editing and district-scoped Realtime are shipped
+locally (ticket 011). Revisit browser/PWA/mobile coverage, but not the architectural
+choice, before production.

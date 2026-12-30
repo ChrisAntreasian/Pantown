@@ -113,10 +113,17 @@
 
 	.objectives li.next {
 		border: 1px solid #ffd23f;
+		box-shadow: 0 0 0 1px rgba(255, 210, 63, 0.2) inset;
+		animation: objective-glow 2.2s ease-in-out infinite;
 	}
 
 	.objectives li.done {
 		opacity: 0.55;
+	}
+
+	.objectives li.done .obj-title::before {
+		content: '✨';
+		margin-right: 0.25rem;
 	}
 
 	.objectives .obj-progress {
@@ -128,5 +135,23 @@
 		color: #ffd23f;
 		font-size: 0.8125rem;
 		white-space: nowrap;
+	}
+
+	@keyframes objective-glow {
+		0%,
+		100% {
+			box-shadow: 0 0 0 1px rgba(255, 210, 63, 0.2) inset;
+		}
+		50% {
+			box-shadow:
+				0 0 0 1px rgba(255, 210, 63, 0.34) inset,
+				0 0 10px rgba(255, 210, 63, 0.2);
+		}
+	}
+
+	@media (prefers-reduced-motion: reduce) {
+		.objectives li.next {
+			animation: none;
+		}
 	}
 </style>

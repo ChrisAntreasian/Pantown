@@ -1,4 +1,4 @@
-# AGENTS.md — The Faucet
+# AGENTS.md — Pantown
 
 Orientation for AI workers and contributors. Read this before touching code.
 
@@ -6,7 +6,9 @@ Orientation for AI workers and contributors. Read this before touching code.
 
 A collaborative city-building game: players own quantities of color ("ink"), deploy it into
 districts of a canvas, earn rent, and compete/cooperate through scheduled encounters.
-Working title **The Faucet**; directory stays `inkcity` until/unless renamed.
+The product name is **Pantown**; the repository directory stays `inkcity`.
+For a concise current-state and feature-maturity summary, read
+[`docs/CURRENT_STATUS.md`](docs/CURRENT_STATUS.md).
 
 ## Repo layout
 

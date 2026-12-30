@@ -335,10 +335,11 @@ wording (AGENTS.md/architecture.md realtime decision) approved by omission at me
 Worktree removed (clean), local + remote branch deleted. Queue next: 024 (hardening
 minors/nits — deps satisfied).
 
-## 2026-12-12 — Ticket 024 (hardening minors/nits) done, PR #10 open
+## 2026-12-12 — Ticket 024 (hardening minors/nits) done, PR #10 merged
 
 Worktree `.worktrees/ticket-024`, branch `ticket/024-mvp-hardening` (`a66c16f`), PR #10
-against main. One append-only migration
+against main. PR #10 is merged to `main` by merge commit `b98bd09`.
+One append-only migration
 (`20261215120000_mvp_hardening_ii.sql`): shared commission validator (008+010 no
 longer drift) + sweep exception guards; boss-event forfeits suppressed via
 transaction-local `faucet.boss_event` GUC (reclaim unchanged, decision recorded);
