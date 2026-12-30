@@ -266,45 +266,45 @@ describe('reconcileOps — server wins', () => {
 	});
 });
 
-describe('commitEditBuffer — sequential writes, stop on failure', () => {
+describe('commitEditBuffer — batched route commit, stop on failure', () => {
 	const ops: EditOp[] = [
 		{ x: 0, y: 0, kind: 'place', color: 'ffd23f' },
 		{ x: 1, y: 0, kind: 'place', color: 'ffd23f' },
 		{ x: 2, y: 0, kind: 'reclaim', color: '' }
 	];
 
-	it('happy path: POSTs places then DELETEs the reclaim, in order', async () => {
+	it('happy path: posts one batch payload to /commit', async () => {
 		const fetchFn = vi.fn(async (_url: RequestInfo | URL, init?: RequestInit) => {
-			expect(init?.method).toBeDefined();
-			return Response.json({ success: true, ink_spent: 3, tax: 0 });
+			expect(init?.method).toBe('POST');
+			return Response.json({ success: true, succeeded: 3, total: 3, failure: null });
 		});
 		const out = await commitEditBuffer(ops, 'd1', fetchFn);
 		expect(out.ok).toBe(true);
 		expect(out.succeeded).toHaveLength(3);
-		expect(fetchFn).toHaveBeenCalledTimes(3);
+		expect(fetchFn).toHaveBeenCalledTimes(1);
 		const calls = fetchFn.mock.calls as Array<[string, RequestInit | undefined]>;
-		expect(calls[0][0]).toBe('/api/districts/d1/pixels');
+		expect(calls[0][0]).toBe('/api/districts/d1/commit');
 		expect(calls[0][1]?.method).toBe('POST');
-		expect(JSON.parse(String(calls[0][1]?.body))).toEqual({ x: 0, y: 0, color_hex: 'ffd23f' });
-		expect(calls[2][1]?.method).toBe('DELETE');
-		expect(JSON.parse(String(calls[2][1]?.body))).toEqual({ x: 2, y: 0 });
+		expect(JSON.parse(String(calls[0][1]?.body))).toEqual({ ops });
 	});
 
-	it('stops at the first RPC failure and reports it with prior successes', async () => {
-		let n = 0;
-		const fetchFn = vi.fn(async () => {
-			n += 1;
-			if (n === 1) return Response.json({ success: true });
-			return Response.json(
-				{ success: false, error: 'insufficient_ink', message: 'need 4 ink' },
+	it('reports first failed op with prior successes from the batch response', async () => {
+		const fetchFn = vi.fn(async () =>
+			Response.json(
+				{
+					success: false,
+					succeeded: 1,
+					total: 3,
+					failure: { index: 1, error: 'insufficient_ink', message: 'need 4 ink', status: 402 }
+				},
 				{ status: 402 }
-			);
-		});
+			)
+		);
 		const out = await commitEditBuffer(ops, 'd1', fetchFn);
 		expect(out.ok).toBe(false);
 		expect(out.succeeded).toEqual([ops[0]]);
 		expect(out.failure?.error).toBe('insufficient_ink');
-		expect(fetchFn).toHaveBeenCalledTimes(2); // stopped — third op untouched
+		expect(fetchFn).toHaveBeenCalledTimes(1);
 	});
 
 	it('network errors fail the run without throwing', async () => {
@@ -349,23 +349,28 @@ describe('commitEditBuffer — sequential writes, stop on failure', () => {
 			kind: 'place' as const,
 			color: 'ffd23f'
 		}));
-		const fetchFn = vi.fn(async () => Response.json({ success: true }));
+		const fetchFn = vi.fn(async () =>
+			Response.json({
+				success: true,
+				succeeded: MAX_OPS_PER_COMMIT,
+				total: MAX_OPS_PER_COMMIT,
+				failure: null
+			})
+		);
 		const out = await commitEditBuffer(many, 'd1', fetchFn);
 		expect(out.ok).toBe(true);
 		expect(out.succeeded).toHaveLength(MAX_OPS_PER_COMMIT);
-		expect(fetchFn).toHaveBeenCalledTimes(MAX_OPS_PER_COMMIT);
+		expect(fetchFn).toHaveBeenCalledTimes(1);
 	});
 
 	it('reports progress as ops land', async () => {
 		const seen: Array<[number, number]> = [];
-		const fetchFn = vi.fn(async () => Response.json({ success: true }));
+		const fetchFn = vi.fn(async () =>
+			Response.json({ success: true, succeeded: 3, total: 3, failure: null })
+		);
 		const out = await commitEditBuffer(ops, 'd1', fetchFn, (done, total) => seen.push([done, total]));
 		expect(out.ok).toBe(true);
-		expect(seen).toEqual([
-			[1, 3],
-			[2, 3],
-			[3, 3]
-		]);
+		expect(seen).toEqual([[3, 3]]);
 	});
 });
 

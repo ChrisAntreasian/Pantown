@@ -6,7 +6,6 @@ import {
 	cellKey,
 	taxPreview,
 	type CanvasParams,
-	type CanvasRpcResult,
 	type PixelRow
 } from './canvas';
 import { discountedPixelCost, type VolumeDiscount } from './district-econ';
@@ -233,11 +232,24 @@ export interface CommitOutcome {
 	failure: { op: EditOp | null; error?: string; message?: string; status: number } | null;
 }
 
+interface BatchCommitFailure {
+	index: number;
+	error?: string;
+	message?: string;
+	status: number;
+}
+
+interface BatchCommitResponse {
+	success: boolean;
+	succeeded: number;
+	total: number;
+	failure: BatchCommitFailure | null;
+}
+
 /**
- * Commit the buffer: sequential per-pixel writes through the existing route
- * shells. Stops at the first failure so the rest stays buffered and
- * recoverable; `onProgress` reports (done, total) as ops land. Buffers over
- * MAX_OPS_PER_COMMIT are refused before any write (too_many_ops).
+ * Commit the buffer through one batched route call. The server applies ops in
+ * order and stops at first failure so the tail stays buffered/recoverable.
+ * Buffers over MAX_OPS_PER_COMMIT are refused before any write.
  */
 export async function commitEditBuffer(
 	ops: Iterable<EditOp>,
@@ -260,49 +272,49 @@ export async function commitEditBuffer(
 		};
 	}
 	const total = pending.length;
-	const succeeded: EditOp[] = [];
-	for (let i = 0; i < total; i += 1) {
-		const op = pending[i];
-		const url = `/api/districts/${encodeURIComponent(districtId)}/pixels`;
-		const init: RequestInit =
-			op.kind === 'place'
-				? {
-						method: 'POST',
-						headers: { 'content-type': 'application/json' },
-						body: JSON.stringify({ x: op.x, y: op.y, color_hex: op.color })
-					}
-				: {
-						method: 'DELETE',
-						headers: { 'content-type': 'application/json' },
-						body: JSON.stringify({ x: op.x, y: op.y })
-					};
-		let result: CanvasRpcResult | null = null;
-		try {
-			const res = await fetchFn(url, init);
-			result = (await res.json().catch(() => null)) as CanvasRpcResult | null;
-			if (!result || typeof result.success !== 'boolean') {
-				return {
-					ok: false,
-					succeeded,
-					failure: { op, error: 'rpc_failed', message: 'invalid server response', status: res.status }
-				};
-			}
-			if (!result.success) {
-				return {
-					ok: false,
-					succeeded,
-					failure: { op, error: result.error, message: result.message, status: res.status }
-				};
-			}
-		} catch {
+	try {
+		const res = await fetchFn(`/api/districts/${encodeURIComponent(districtId)}/commit`, {
+			method: 'POST',
+			headers: { 'content-type': 'application/json' },
+			body: JSON.stringify({ ops: pending })
+		});
+		const batch = (await res.json().catch(() => null)) as BatchCommitResponse | null;
+		if (!batch || typeof batch.success !== 'boolean' || !Number.isInteger(batch.succeeded)) {
 			return {
 				ok: false,
-				succeeded,
-				failure: { op, error: 'network', message: 'network error — write not confirmed', status: 0 }
+				succeeded: [],
+				failure: {
+					op: pending[0] ?? null,
+					error: 'rpc_failed',
+					message: 'invalid server response',
+					status: res.status
+				}
 			};
 		}
-		succeeded.push(op);
+		const succeeded = pending.slice(0, Math.max(0, Math.min(batch.succeeded, total)));
 		onProgress?.(succeeded.length, total);
+		if (batch.success) return { ok: true, succeeded, failure: null };
+		const failIndex = batch.failure?.index ?? succeeded.length;
+		return {
+			ok: false,
+			succeeded,
+			failure: {
+				op: pending[failIndex] ?? pending[succeeded.length] ?? null,
+				error: batch.failure?.error,
+				message: batch.failure?.message,
+				status: batch.failure?.status ?? res.status
+			}
+		};
+	} catch {
+		return {
+			ok: false,
+			succeeded: [],
+			failure: {
+				op: pending[0] ?? null,
+				error: 'network',
+				message: 'network error — write not confirmed',
+				status: 0
+			}
+		};
 	}
-	return { ok: true, succeeded, failure: null };
 }

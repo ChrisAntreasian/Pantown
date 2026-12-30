@@ -7,6 +7,7 @@
 	import { onMount } from 'svelte';
 	import { PUBLIC_SUPABASE_ANON_KEY, PUBLIC_SUPABASE_URL } from '$app/env/public';
 	import {
+		cellsAlongLine,
 		cellKey,
 		PALETTE,
 		describeError,
@@ -25,10 +26,12 @@
 	} from '#lib/editBuffer';
 	import { DistrictLive } from '#lib/districtLive';
 	import {
+		applyPixelChanges,
 		describePruneLoss,
 		pruneBufferAgainstServer,
 		shouldReconcileOnReload,
-		type LiveStatus
+		type LiveStatus,
+		type PixelChange
 	} from '#lib/live';
 	import { hexCorners, pixelToAxial } from '#lib/hex';
 	import {
@@ -155,6 +158,16 @@
 		}
 	}
 
+	/** Apply a burst of WAL payload rows to already-loaded pixels (best effort,
+	 * for quick local paint feedback). Full re-fetch still follows for truth. */
+	function applyLiveDelta(id: string, changes: PixelChange[]) {
+		const current = pixelStore.peek(id);
+		if (!current) return;
+		const next = applyPixelChanges(current, changes);
+		pixelStore.set(id, next);
+		syncDisplay();
+	}
+
 	// --- realtime live layer (ticket 011) ----------------------------------
 	let liveStatus = $state<LiveStatus>('off');
 	let painterCount = $state(0);
@@ -174,7 +187,10 @@
 			districtId: id,
 			url: PUBLIC_SUPABASE_URL,
 			anonKey: PUBLIC_SUPABASE_ANON_KEY,
-			onPixelChanges: () => void ensureDistrictPixels(id, true),
+			onPixelChanges: (changes) => {
+				applyLiveDelta(id, changes);
+				void ensureDistrictPixels(id, true);
+			},
 			onPresence: (n) => (painterCount = n),
 			onStatus: (s) => (liveStatus = s)
 		});
@@ -386,12 +402,23 @@
 		if (!selectedMeta || !myId) return;
 		const cell = cellUnderPointer(sx, sy);
 		if (!cell) return;
+		const from = lastPaintCell;
+		const segment = from ? cellsAlongLine(from, cell) : [cell];
+		for (const point of segment) {
+			paintCell(point.x, point.y);
+		}
+		lastPaintCell = cell;
+	}
+
+	/** Apply one edit op to the buffered map (cell-space entry point for drag strokes). */
+	function paintCell(x: number, y: number) {
+		if (!selectedMeta || !myId) return;
 		if (editNotice) editNotice = null;
 		const r = applyEdit(
 			ops,
 			editCommitted,
-			cell.x,
-			cell.y,
+			x,
+			y,
 			selectedMeta.size,
 			editTool === 'paint' ? { type: 'paint', color: editColor } : { type: 'erase' },
 			myId
@@ -543,7 +570,7 @@
 	// --- pointer interaction: drag-pan, pinch-zoom, click ----------------------
 	const pointers = new Map<number, { x: number; y: number }>();
 	let painting = false;
-	let lastPaintKey: string | null = null;
+	let lastPaintCell: { x: number; y: number } | null = null;
 	let drag: { startX: number; startY: number; camX: number; camY: number; moved: boolean } | null =
 		null;
 	let pinch: { dist: number; zoom: number; wx: number; wy: number } | null = null;
@@ -570,7 +597,7 @@
 			// Edit mode: single-pointer drag PAINTS into the buffer; two-finger
 			// drag pans and pinch zooms (the only pan path in Edit mode).
 			painting = true;
-			lastPaintKey = null;
+			lastPaintCell = null;
 			paintAt(p.x, p.y);
 			drag = null;
 			pinch = null;
@@ -581,7 +608,7 @@
 			// A second pointer joins: stop painting so lifting one finger
 			// mid-gesture never resumes an unintended stroke.
 			painting = false;
-			lastPaintKey = null;
+			lastPaintCell = null;
 			drag = null;
 			if (pointers.size === 2) {
 				const [a, b] = twoPointers()!;
@@ -616,9 +643,7 @@
 		}
 		if (painting && pointers.size === 1) {
 			const cell = cellUnderPointer(p.x, p.y);
-			const key = cell ? cellKey(cell.x, cell.y) : null;
-			if (key && key !== lastPaintKey) {
-				lastPaintKey = key;
+			if (cell && (!lastPaintCell || cell.x !== lastPaintCell.x || cell.y !== lastPaintCell.y)) {
 				paintAt(p.x, p.y);
 			}
 			return;
@@ -645,7 +670,7 @@
 			if (wasTracked && drag && !drag.moved) void handleClick(p.x, p.y);
 			drag = null;
 			painting = false;
-			lastPaintKey = null;
+			lastPaintCell = null;
 		}
 	}
 
