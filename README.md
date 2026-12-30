@@ -7,10 +7,12 @@ called **ink** — issued by a central bank. Players deploy ink into districts o
 canvas, earn rent for ink that stays part of the city, and compete, cooperate, or
 clash through scheduled encounters (objectives, battles, boss events).
 
-**Status:** MVP built (schema, economy, canvas, auth, admin). Current phase: the
-Pantown UI/map direction — hex plane, zoom, edit mode, drawer, district economics
-(tickets 016–021). Design decisions in [`docs/design/`](docs/design/) are
-authoritative; locked decisions are carried in [`AGENTS.md`](AGENTS.md).
+**Status:** pre-alpha implementation toy. The MVP loop, Pantown UI/map direction,
+session auth, realtime editing, per-colour balance records, and hardening fixes are
+implemented locally. No playtest findings or production deployment have been recorded.
+See [`docs/CURRENT_STATUS.md`](docs/CURRENT_STATUS.md) for the compact feature/maturity
+view. Design decisions in [`docs/design/`](docs/design/) are authoritative; locked
+decisions are carried in [`AGENTS.md`](AGENTS.md).
 
 ## Design docs
 
@@ -41,10 +43,9 @@ sign-in emails) is at `http://127.0.0.1:55424`. The dev server is pinned to port
 
 ## Work queue
 
-[`docs/tickets/`](docs/tickets/) — 001–015 delivered the MVP (schema, economy,
-canvas, encounters, admin, auth). 016–021 are the Pantown UI phase: rename +
-header shell → tooltips → hex plane map → edit mode → drawer/jars → district
-economics + bank panel.
+[`docs/tickets/`](docs/tickets/) contains the historical build queue and reports.
+Tickets 001–024 are marked delivered. There is no currently active implementation
+queue; new work should start with a fresh ticket after playtest or scope decisions.
 
 ## Relationship to The Official Color Registry (`Sites/Colors`)
 

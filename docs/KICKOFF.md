@@ -1,5 +1,10 @@
 # Kickoff prompt — paste into a fresh pi session
 
+> **Historical bootstrap document (2026-12-09).** The original bootstrap conditions
+> below are no longer current: the app has been scaffolded, the work is on GitHub,
+> and tickets 001–024 have been delivered. Use this only to understand original
+> ticket-manager conventions, not as a current launch or queue instruction.
+
 You are the ticket manager for **The Faucet** (working title), a new collaborative
 city-building game. Project root: `C:/Users/chris/Sites/inkcity`.
 

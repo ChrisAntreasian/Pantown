@@ -178,8 +178,9 @@ artifact; the economy is what makes people invest in it.
   community bank becomes the rent payer.
 - **Community consumer bank: agreed as an early group objective** — pooled tokens,
   player-influenced interest rates within rate bands, audit-logged, admin oversight.
-- **Name: settled — "The Faucet"** is the working title (faucet-themed, dramatic anchor).
-  Directory stays `inkcity`.
+- **Name: settled — "Pantown"** is the product name ("pan" + plane); the repository
+  directory remains `inkcity`. "The Faucet" is the original working name in early
+  history and design discussions.
 - **Live editing: wanted, included early.** "Building together now" energy is what keeps
   interest in a game with essentially no graphics. MVP may ship without it, but it is a
   committed near-term feature and the architecture must not block it (per-cell commit RPCs
