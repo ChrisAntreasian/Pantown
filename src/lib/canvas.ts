@@ -73,6 +73,8 @@ export function describeError(code: string | undefined | null): string {
 			return 'That cell belongs to another player — your ink and tax were refunded.';
 		case 'insufficient_ink':
 			return 'Not enough ink in your wallet for this placement.';
+		case 'insufficient_color_ink':
+			return 'That color jar is empty for this placement cost.';
 		case 'reserved_color':
 			return 'Black and white are reserved for the banker — pick another color.';
 		case 'invalid_color':
