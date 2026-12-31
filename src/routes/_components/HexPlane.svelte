@@ -1,6 +1,6 @@
 <script lang="ts">
-	// The hex plane: districts on an offset-honeycomb (axial) grid with pan
-	// (drag / two-finger), zoom, Navigate → District → Edit modes, lazy pixel
+	// The map plane: districts on an offset grid with pan
+	// (drag / two-finger), zoom, and in-place draw mode when zoomed-in, lazy pixel
 	// loading, pinned pixel tooltips, and a client-side soft-edit buffer —
 	// the server RPCs stay authoritative throughout.
 
@@ -33,7 +33,7 @@
 		type LiveStatus,
 		type PixelChange
 	} from '#lib/live';
-	import { hexCorners, pixelToAxial } from '#lib/hex';
+	import { pixelToAxial } from '#lib/hex';
 	import {
 		PLANE_DRAW_RADIUS,
 		PLANE_HEX_RADIUS,
@@ -355,9 +355,9 @@
 		refreshDistrictPixels(body.pixels);
 	}
 
-	/** Enter Edit mode: pull resolved rates + committed pixels (state route). */
+	/** Enter in-place draw mode: pull resolved rates + committed pixels. */
 	async function enterEdit() {
-		if (!selectedMeta || !canEdit || committing) return;
+		if (!selectedMeta || !canEditDistrict(myId, selectedMeta.owner_profile_id) || committing) return;
 		try {
 			await loadDistrictState(selectedMeta.id);
 			ops = new Map();
@@ -430,7 +430,7 @@
 		if (r.changed) ops = r.ops;
 	}
 
-	/** Commit: confirm → sequential per-pixel RPCs (with progress) → reconcile. */
+	/** Commit buffered changes (one batch request) and reconcile. */
 	async function commitBuffer() {
 		if (!selectedMeta || committing || ops.size === 0) return;
 		committing = true;
@@ -466,7 +466,7 @@
 				confirmOpen = false;
 				discardOpen = false;
 				editNotice = null;
-				mode = 'district'; // whole section committed — done
+				mode = 'edit';
 				return;
 			}
 			const f = outcome.failure;
@@ -502,7 +502,10 @@
 		confirmOpen = false;
 		discardOpen = false;
 		editNotice = null;
-		mode = 'district';
+		mode = 'navigate';
+		selectedId = null;
+		pinnedOpen = false;
+		pinned = null;
 	}
 
 	/** Cancel entry point (Escape / Cancel button): confirm before discarding
@@ -545,6 +548,9 @@
 		cam.y = d.y;
 		cam.zoom = clampZoom((0.9 * Math.min(size.w, size.h)) / TILE_SIDE);
 		void ensureDistrictPixels(id);
+		if (canEditDistrict(myId, d.owner_profile_id)) {
+			void enterEdit();
+		}
 	}
 
 	function exitDistrict() {
@@ -837,11 +843,6 @@
 	}
 
 	// --- render helpers -----------------------------------------------------------
-	function hexPoints(d: PlacedDistrict) {
-		return hexCorners(d.x, d.y, PLANE_DRAW_RADIUS)
-			.map(([x, y]) => `${x},${y}`)
-			.join(' ');
-	}
 
 	function showPixels(d: PlacedDistrict) {
 		return loadedPixels.has(d.id) && (cam.zoom >= PIXEL_LOAD_ZOOM || d.id === selectedId);
@@ -898,15 +899,16 @@ component (canvas page carries a third variant) under ticket 015. -->
 			>
 				{#each placed as d (d.id)}
 					{@const cellWorld = TILE_SIDE / d.size}
-					<polygon
-						class="district-hex"
+					<rect
+						class="district-tile-shell"
 						class:selected={selectedId === d.id}
-						points={hexPoints(d)}
+						x={d.x - TILE_SIDE / 2}
+						y={d.y - TILE_SIDE / 2}
+						width={TILE_SIDE}
+						height={TILE_SIDE}
+						rx={2}
+						ry={2}
 						fill={`#${d.base_color}`}
-						stroke={d.owner_profile_id ? '#ffd23f' : 'rgba(244,231,206,0.45)'}
-						stroke-width={d.owner_profile_id ? 2 : 1.25}
-						stroke-linejoin="round"
-						vector-effect="non-scaling-stroke"
 					/>
 					{#if showPixels(d)}
 						<g>
@@ -1036,6 +1038,7 @@ component (canvas page carries a third variant) under ticket 015. -->
 				{@const changeCount = ops.size}
 				<section class="edit-sheet" aria-label="edit mode">
 					<div class="edit-head">
+						<button type="button" class="popup-back" onclick={requestCancel}>← back</button>
 						<strong>{selectedMeta.name} — edit</strong>
 						<span class="edit-mode-note">soft edits — nothing saved yet</span>
 					</div>
@@ -1188,11 +1191,10 @@ component (canvas page carries a third variant) under ticket 015. -->
 							✎ Edit
 						</button>
 					{/if}
-					<a class="popup-canvas" href={`/canvas/${encodeURIComponent(selectedMeta.id)}`}>open full canvas</a>
 				</section>
 			{/if}
 		{:else}
-			<p class="mode-hint">tap a district to zoom in</p>
+			<p class="mode-hint">tap a district to zoom in and draw</p>
 		{/if}
 	{/if}
 </div>
@@ -1246,12 +1248,17 @@ component (canvas page carries a third variant) under ticket 015. -->
 		cursor: pointer;
 	}
 
-	.district-hex {
+	.district-tile-shell {
 		pointer-events: none; /* hit-testing goes through the global click handler */
+		stroke: rgba(244, 231, 206, 0.4);
+		stroke-width: 1.25;
+		vector-effect: non-scaling-stroke;
+		opacity: 0.92;
 	}
 
-	.district-hex.selected {
+	.district-tile-shell.selected {
 		stroke: #fff8c4;
+		stroke-width: 2;
 	}
 
 	.district-label {
@@ -1373,11 +1380,6 @@ component (canvas page carries a third variant) under ticket 015. -->
 		font-size: 0.875rem;
 	}
 
-	.popup-canvas {
-		color: #9ecbff;
-		font-size: 0.875rem;
-	}
-
 	.popup-edit {
 		margin-right: 0.75rem;
 		background: #3a3a3a;
@@ -1443,6 +1445,13 @@ component (canvas page carries a third variant) under ticket 015. -->
 		align-items: baseline;
 		gap: 0.5rem;
 		margin-bottom: 0.5rem;
+	}
+
+	.edit-head .popup-back {
+		position: static;
+		margin-right: 0.25rem;
+		min-height: 2rem;
+		padding: 0.3rem 0.6rem;
 	}
 
 	.edit-mode-note {
