@@ -10,10 +10,14 @@
 
 	let {
 		open = $bindable(false),
-		me
+		me,
+		onSignIn,
+		onSignOut
 	}: {
 		open: boolean;
 		me: MeResponse | null;
+		onSignIn: () => void;
+		onSignOut: () => void;
 	} = $props();
 
 	let closeBtn = $state<HTMLButtonElement | null>(null);
@@ -96,6 +100,26 @@
 			<h2 class="section-h">Favorite districts</h2>
 			<FavoritesSection {me} active={everOpened} />
 		</section>
+	</div>
+
+	<div class="drawer-foot">
+		<div class="help-row" aria-label="controls help">
+			<span class="help-icon" aria-hidden="true">?</span>
+			<span>Tap a district to zoom in and draw.</span>
+		</div>
+		{#if me?.authenticated}
+			<div class="account-row">
+				<div class="account-name">{me.profile?.display_name ?? me.user?.email ?? 'you'}</div>
+				{#if me.profile?.is_admin}
+					<a class="admin-link" href="/admin">admin</a>
+				{/if}
+				<button type="button" class="account-action" onclick={onSignOut}>sign out</button>
+			</div>
+		{:else}
+			<div class="account-row">
+				<button type="button" class="account-action signin" onclick={onSignIn}>Sign in</button>
+			</div>
+		{/if}
 	</div>
 </aside>
 
@@ -215,5 +239,70 @@
 		font-size: 0.8125rem;
 		opacity: 0.5;
 		font-style: italic;
+	}
+
+	.drawer-foot {
+		border-top: 1px solid rgba(255, 255, 255, 0.15);
+		padding: 0.75rem 1rem calc(0.75rem + env(safe-area-inset-bottom, 0px));
+		display: flex;
+		flex-direction: column;
+		gap: 0.75rem;
+		background: rgba(0, 0, 0, 0.2);
+	}
+
+	.help-row {
+		display: flex;
+		align-items: center;
+		gap: 0.5rem;
+		font-size: 0.8rem;
+		opacity: 0.82;
+	}
+
+	.help-icon {
+		display: inline-flex;
+		align-items: center;
+		justify-content: center;
+		width: 1.15rem;
+		height: 1.15rem;
+		border-radius: 999px;
+		border: 1px solid rgba(255, 255, 255, 0.65);
+		font-weight: 700;
+		font-size: 0.75rem;
+	}
+
+	.account-row {
+		display: flex;
+		align-items: center;
+		gap: 0.6rem;
+		flex-wrap: wrap;
+	}
+
+	.account-name {
+		font-size: 0.85rem;
+		opacity: 0.88;
+		margin-right: auto;
+	}
+
+	.admin-link {
+		color: #ffd23f;
+		font-size: 0.85rem;
+		text-decoration: none;
+	}
+
+	.account-action {
+		font: inherit;
+		font-size: 0.8125rem;
+		font-weight: 600;
+		min-height: 2.5rem;
+		padding: 0.45rem 0.85rem;
+		border-radius: 0.4rem;
+		border: none;
+		background: rgba(255, 255, 255, 0.92);
+		color: #222;
+		cursor: pointer;
+	}
+
+	.account-action.signin {
+		background: #ffd23f;
 	}
 </style>

@@ -3,7 +3,7 @@
 	// deployed / total from /api/ink-jars. Total = 0 renders an empty jar.
 	import type { MeResponse } from '../api/me/+server';
 	import type { InkJar, InkJarsResponse } from '#lib/jars';
-	import { isColorKey, jarFillFraction } from '#lib/jars';
+	import { isColorKey, jarRemainingFraction } from '#lib/jars';
 	import { loadJson } from '#lib/loadJson';
 	import Tooltip from './Tooltip.svelte';
 
@@ -61,7 +61,7 @@
 {:else}
 	<ul class="jars" aria-label="ink jars">
 		{#each entries as [color, jar] (color)}
-			{@const fill = jarFillFraction(jar)}
+			{@const fill = jarRemainingFraction(jar)}
 			{@const label = colourNames[color] ?? `#${color}`}
 			{@const ink = isColorKey(color) ? color : '808080'}
 			<li>
@@ -73,8 +73,8 @@
 					{/snippet}
 					{#snippet content()}
 						<strong>{label}</strong>
-						<div>deployed {jar.deployed} / total {jar.total}</div>
-						<div>{Math.round(fill * 100)}% out in the city</div>
+						<div>remaining {Math.max(jar.total - jar.deployed, 0)} / total {jar.total}</div>
+						<div>{Math.round(fill * 100)}% remaining</div>
 					{/snippet}
 				</Tooltip>
 				<span class="jar-label">{label}</span>
@@ -135,11 +135,12 @@
 		align-items: flex-end;
 		width: 2rem;
 		height: 2.75rem;
-		border: 2px solid rgba(255, 255, 255, 0.75);
+		border: 2px solid rgba(255, 255, 255, 0.8);
 		border-top-width: 3px;
 		border-radius: 0.25rem 0.25rem 0.5rem;
-		background: rgba(0, 0, 0, 0.3);
+		background: rgba(255, 255, 255, 0.08);
 		overflow: hidden;
+		box-shadow: inset 0 0 0 1px rgba(0, 0, 0, 0.25);
 	}
 
 	.jar-fill {

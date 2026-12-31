@@ -44,6 +44,7 @@
 		type PlacedDistrict,
 		type PlaneDistrictMeta
 	} from '#lib/plane';
+	import { jarRemainingFraction, type InkJarsResponse } from '#lib/jars';
 	import { LruCache } from '#lib/pixelCache';
 	import type { MeResponse } from '../api/me/+server';
 	import type { PlayerPublicInfo } from '../api/players/[id]/+server';
@@ -61,8 +62,6 @@
 	/** Pixel rows stream in at/above this zoom; below it, shapes only — the
 	 * initial whole-map fit must never request every district's pixels. */
 	const PIXEL_LOAD_ZOOM = 8;
-	/** District name labels appear at/above this zoom. */
-	const LABEL_ZOOM = 0.5;
 	/** Max districts whose pixels stay resident (LRU capacity). */
 	const PIXEL_CAPACITY = 8;
 	const CAMERA_STORAGE_KEY = 'plane-camera-v1';
@@ -81,6 +80,7 @@
 	// --- modes ---------------------------------------------------------------
 	let mode = $state<'navigate' | 'district' | 'edit'>('navigate');
 	let selectedId = $state<string | null>(null);
+	let hoveredId = $state<string | null>(null);
 	const selectedMeta = $derived(placed.find((d) => d.id === selectedId) ?? null);
 
 	// --- session identity (Edit-mode gate: public or own district) -----------
@@ -310,6 +310,7 @@
 	let ops = $state.raw(new Map<string, EditOp>());
 	let editTool = $state<'paint' | 'erase'>('paint');
 	let editColor = $state(PALETTE[2]);
+	let editJarLevels = $state<Record<string, number>>({});
 	let editNotice = $state<string | null>(null);
 	let confirmOpen = $state(false);
 	let discardOpen = $state(false);
@@ -366,8 +367,27 @@
 			confirmOpen = false;
 			discardOpen = false;
 			mode = 'edit';
+			void loadJarLevels();
 		} catch {
 			editNotice = 'Could not load district rates — try again.';
+		}
+	}
+
+	async function loadJarLevels() {
+		if (!me?.authenticated || !me.profile) {
+			editJarLevels = {};
+			return;
+		}
+		try {
+			const res = await fetch('/api/ink-jars');
+			if (!res.ok) return;
+			const body = (await res.json()) as InkJarsResponse;
+			if (!body.success || !body.jars) return;
+			editJarLevels = Object.fromEntries(
+				Object.entries(body.jars).map(([color, jar]) => [color.toLowerCase(), jarRemainingFraction(jar)])
+			);
+		} catch {
+			// best-effort visual meter
 		}
 	}
 
@@ -467,6 +487,7 @@
 				discardOpen = false;
 				editNotice = null;
 				mode = 'edit';
+				void loadJarLevels();
 				return;
 			}
 			const f = outcome.failure;
@@ -540,6 +561,7 @@
 		const d = placed.find((p) => p.id === id);
 		if (!d) return;
 		selectedId = id;
+		hoveredId = id;
 		mode = 'district';
 		editNotice = null;
 		pinnedOpen = false;
@@ -562,6 +584,7 @@
 		editNotice = null;
 		mode = 'navigate';
 		selectedId = null;
+		hoveredId = null;
 		pinnedOpen = false;
 		pinned = null;
 	}
@@ -634,6 +657,12 @@
 		if (!pointers.has(e.pointerId)) return;
 		const p = localPoint(e);
 		pointers.set(e.pointerId, p);
+		if (mode !== 'edit') {
+			const world = screenToWorld(p.x, p.y);
+			const cell = pixelToAxial(world.x, world.y, PLANE_HEX_RADIUS);
+			const district = placed.find((d) => d.cell.q === cell.q && d.cell.r === cell.r);
+			hoveredId = district?.id ?? null;
+		}
 		if (pinch) {
 			const pair = twoPointers();
 			if (!pair) return;
@@ -677,6 +706,7 @@
 			drag = null;
 			painting = false;
 			lastPaintCell = null;
+			if (mode === 'navigate') hoveredId = null;
 		}
 	}
 
@@ -848,6 +878,15 @@
 		return loadedPixels.has(d.id) && (cam.zoom >= PIXEL_LOAD_ZOOM || d.id === selectedId);
 	}
 
+	function showLabel(d: PlacedDistrict) {
+		return d.id === selectedId || d.id === hoveredId;
+	}
+
+	$effect(() => {
+		if (me?.authenticated && me.profile) void loadJarLevels();
+		else editJarLevels = {};
+	});
+
 	const pinnedScreen = $derived(pinned ? worldToScreen(pinned.wx, pinned.wy) : null);
 
 </script>
@@ -878,6 +917,9 @@ component (canvas page carries a third variant) under ticket 015. -->
 	onpointermove={onPointerMove}
 	onpointerup={onPointerEnd}
 	onpointercancel={onPointerEnd}
+	onpointerleave={() => {
+		if (mode === 'navigate') hoveredId = null;
+	}}
 >
 	{#if loadError && !metas}
 		<p class="plane-status" role="alert">
@@ -902,6 +944,7 @@ component (canvas page carries a third variant) under ticket 015. -->
 					<rect
 						class="district-tile-shell"
 						class:selected={selectedId === d.id}
+						class:shared-zone={d.zone_type === 'public'}
 						x={d.x - TILE_SIDE / 2}
 						y={d.y - TILE_SIDE / 2}
 						width={TILE_SIDE}
@@ -973,13 +1016,13 @@ component (canvas page carries a third variant) under ticket 015. -->
 							{/each}
 						</g>
 					{/if}
-					{#if cam.zoom >= LABEL_ZOOM}
+					{#if showLabel(d)}
 						<text
 							class="district-label"
-							x={d.x}
-							y={d.y + PLANE_HEX_RADIUS + 8}
-							font-size={7}
-							text-anchor="middle"
+							x={d.x - TILE_SIDE / 2}
+							y={d.y - TILE_SIDE / 2 - 5}
+							font-size={5}
+							text-anchor="start"
 						>
 							{d.name}
 						</text>
@@ -1056,18 +1099,21 @@ component (canvas page carries a third variant) under ticket 015. -->
 								⌫ erase
 							</button>
 							{#each PALETTE as color (color)}
+								{@const level = Math.max(0, Math.min(1, editJarLevels[color.toLowerCase()] ?? 1))}
 								<button
 									type="button"
 									class="swatch"
 									class:active={editTool === 'paint' && editColor === color}
-									style={`background:#${color}`}
+									style={`--swatch-color:#${color}; --jar-level:${Math.round(level * 100)}%;`}
 									onclick={() => {
 										editColor = color;
 										editTool = 'paint';
 									}}
 									aria-label={`paint ${color}`}
 									aria-pressed={editTool === 'paint' && editColor === color}
-								></button>
+								>
+									<span class="swatch-fill" aria-hidden="true"></span>
+								</button>
 							{/each}
 						</div>
 
@@ -1193,8 +1239,6 @@ component (canvas page carries a third variant) under ticket 015. -->
 					{/if}
 				</section>
 			{/if}
-		{:else}
-			<p class="mode-hint">tap a district to zoom in and draw</p>
 		{/if}
 	{/if}
 </div>
@@ -1261,6 +1305,10 @@ component (canvas page carries a third variant) under ticket 015. -->
 		stroke-width: 2;
 	}
 
+	.district-tile-shell.shared-zone {
+		stroke: #ffd23f;
+	}
+
 	.district-label {
 		pointer-events: none;
 		fill: #f4e7ce;
@@ -1269,20 +1317,6 @@ component (canvas page carries a third variant) under ticket 015. -->
 		stroke-width: 2px;
 		font-family: system-ui, -apple-system, sans-serif;
 		letter-spacing: 0.02em;
-	}
-
-	.mode-hint {
-		position: absolute;
-		bottom: 0.75rem;
-		left: 50%;
-		transform: translateX(-50%);
-		margin: 0;
-		padding: 0.3rem 0.7rem;
-		border-radius: 999px;
-		background: rgba(0, 0, 0, 0.45);
-		color: rgba(244, 231, 206, 0.85);
-		font-size: 0.75rem;
-		pointer-events: none;
 	}
 
 	/* --- pinned pixel tooltip anchor --------------------------------------- */
@@ -1330,11 +1364,13 @@ component (canvas page carries a third variant) under ticket 015. -->
 
 	/* --- district-mode info popup (bottom sheet) ---------------------------- */
 	.district-popup {
-		position: absolute;
+		position: fixed;
 		left: 0;
 		right: 0;
 		bottom: 0;
-		z-index: 20;
+		z-index: 45;
+		max-width: min(52rem, calc(100vw - 1rem));
+		margin: 0 auto;
 		padding: 0.75rem 1rem calc(0.75rem + env(safe-area-inset-bottom, 0px));
 		background: rgba(20, 20, 20, 0.92);
 		border-top: 1px solid #3a3a3a;
@@ -1428,11 +1464,13 @@ component (canvas page carries a third variant) under ticket 015. -->
 
 	/* --- edit sheet (cost preview + commit/cancel) -------------------------- */
 	.edit-sheet {
-		position: absolute;
+		position: fixed;
 		left: 0;
 		right: 0;
 		bottom: 0;
-		z-index: 20;
+		z-index: 50;
+		max-width: min(52rem, calc(100vw - 1rem));
+		margin: 0 auto;
 		padding: 0.75rem 1rem calc(0.75rem + env(safe-area-inset-bottom, 0px));
 		background: rgba(20, 20, 20, 0.94);
 		border-top: 1px solid #3a3a3a;
@@ -1505,9 +1543,18 @@ component (canvas page carries a third variant) under ticket 015. -->
 		width: 1.75rem;
 		height: 1.75rem;
 		border-radius: 0.375rem;
-		border: 2px solid transparent;
+		border: 2px solid rgba(255, 255, 255, 0.65);
+		background: rgba(0, 0, 0, 0.25);
 		cursor: pointer;
 		padding: 0;
+	}
+
+	.tool-row .swatch .swatch-fill {
+		position: absolute;
+		inset: auto 0 0 0;
+		height: var(--jar-level, 100%);
+		background: var(--swatch-color, #808080);
+		border-radius: 0.2rem;
 	}
 
 	/* Invisible extension to a 44px touch target without changing the swatch

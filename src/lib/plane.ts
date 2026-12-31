@@ -9,6 +9,7 @@ export interface PlaneDistrictMeta {
 	id: string;
 	name: string;
 	size: number;
+	zone_type: string;
 	base_color: string;
 	pixel_version: number;
 	/** Axial plane coords; null until the banker places the district (021/010). */

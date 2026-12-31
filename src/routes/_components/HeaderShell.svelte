@@ -38,14 +38,15 @@
 				>
 					{drawerOpen ? 'close' : 'menu'}
 				</button>
-			{/if}
-			{#if meLoading}
-				<span class="user" aria-hidden="true">…</span>
-			{:else if me?.authenticated}
-				<span class="user">{me.profile?.display_name ?? me.user?.email ?? 'you'}</span>
-				<button type="button" class="account-btn" onclick={onSignOut}>sign out</button>
 			{:else}
-				<button type="button" class="account-btn signin" onclick={onSignIn}>Sign in</button>
+				{#if meLoading}
+					<span class="user" aria-hidden="true">…</span>
+				{:else if me?.authenticated}
+					<span class="user">{me.profile?.display_name ?? me.user?.email ?? 'you'}</span>
+					<button type="button" class="account-btn" onclick={onSignOut}>sign out</button>
+				{:else}
+					<button type="button" class="account-btn signin" onclick={onSignIn}>Sign in</button>
+				{/if}
 			{/if}
 		</div>
 	</div>

@@ -14,6 +14,7 @@ function meta(overrides: Partial<PlaneDistrictMeta> & { id: string }): PlaneDist
 	return {
 		name: overrides.id,
 		size: 64,
+		zone_type: 'public',
 		base_color: '808080',
 		pixel_version: 1,
 		plane_q: null,

@@ -114,12 +114,7 @@
 		<HexPlane {me} />
 	</nav>
 
-	<Drawer bind:open={drawerOpen} {me} />
-
-	<footer class="admin-foot">
-		<!-- Gated server-side on the session (ticket 013). -->
-		<a href="/admin">admin</a>
-	</footer>
+	<Drawer bind:open={drawerOpen} {me} onSignIn={openAuth} onSignOut={signOut} />
 </main>
 
 <style>
@@ -129,9 +124,9 @@
 		display: flex;
 		flex-direction: column;
 		align-items: center;
-		justify-content: center;
+		justify-content: flex-start;
 		gap: var(--space-1);
-		padding: var(--space-2);
+		padding: 0.5rem;
 		text-align: center;
 		background: #808080; /* middle grey — the canvas base tone (concept.md §2.11) */
 		color: #fff;
@@ -159,8 +154,8 @@
 	/* The plane is the star of the page (design §3): full-bleed on phones,
 	   generous but bounded on larger screens. */
 	nav.plane {
-		max-width: 72rem;
-		height: 70dvh;
+		max-width: 96rem;
+		height: calc(100dvh - var(--header-h, 3.25rem) - 0.75rem);
 		border-radius: 0.5rem;
 		overflow: hidden;
 	}
@@ -171,23 +166,10 @@
 		padding: 0.75rem 1rem;
 	}
 
-	.admin-foot {
-		margin-top: 1.5rem;
-		width: 100%;
-		max-width: 24rem;
-		text-align: right;
-	}
-
-	.admin-foot a {
-		color: rgba(255, 255, 255, 0.5);
-		font-size: 0.75rem;
-		text-decoration: none;
-	}
-
 	@media (min-width: 48rem) {
 		/* Tablet and up: the plane gets more height. */
 		nav.plane {
-			height: 80dvh;
+			height: calc(100dvh - var(--header-h, 3.25rem) - 1rem);
 		}
 
 		.banner {

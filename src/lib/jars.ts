@@ -26,6 +26,12 @@ export function jarFillFraction(jar: InkJar | undefined): number {
 	return Math.min(jar.deployed / jar.total, 1);
 }
 
+/** Remaining jar fraction in [0, 1] (empties as ink is used). */
+export function jarRemainingFraction(jar: InkJar | undefined): number {
+	if (!jar || jar.total <= 0) return 0;
+	return Math.max(0, (jar.total - jar.deployed) / jar.total);
+}
+
 /** True for a 6-digit hex colour key — guards inline-style interpolation. */
 export function isColorKey(key: string): boolean {
 	return /^[0-9a-f]{6}$/i.test(key);

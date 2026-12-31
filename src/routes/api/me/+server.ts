@@ -10,7 +10,7 @@ import { sessionUser } from '#lib/server/session';
 export interface MeResponse {
 	authenticated: boolean;
 	user: { id: string; email: string | null } | null;
-	profile: { id: string; display_name: string } | null;
+	profile: { id: string; display_name: string; is_admin: boolean } | null;
 }
 
 export const GET: RequestHandler = async ({ locals }) => {
@@ -20,7 +20,7 @@ export const GET: RequestHandler = async ({ locals }) => {
 	}
 
 	let profile: MeResponse['profile'] = null;
-	const res = await sbFetch(`profiles?select=id,display_name&id=eq.${user.id}&limit=1`);
+	const res = await sbFetch(`profiles?select=id,display_name,is_admin&id=eq.${user.id}&limit=1`);
 	const rows = (await res.json()) as MeResponse['profile'][];
 	if (rows.length === 1) profile = rows[0];
 

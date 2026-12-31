@@ -13,6 +13,7 @@
 		reconcileOps,
 		type EditOp
 	} from '#lib/editBuffer';
+	import { jarRemainingFraction, type InkJarsResponse } from '#lib/jars';
 	import type { MeResponse } from '../../api/me/+server';
 	import {
 		rewardSummary,
@@ -52,6 +53,7 @@
 	let lastDrawCell = $state<{ x: number; y: number } | null>(null);
 	let drawNotice = $state<string | null>(null);
 	let drawOps = $state.raw(new Map<string, EditOp>());
+	let jarLevels = $state<Record<string, number>>({});
 	let commitProgress = $state<{ done: number; total: number } | null>(null);
 	let banner = $state<
 		| {
@@ -94,9 +96,30 @@
 		try {
 			const res = await fetch('/api/me');
 			me = res.ok ? ((await res.json()) as MeResponse) : null;
-			if (me?.authenticated && me.profile) void loadOnboarding();
+			if (me?.authenticated && me.profile) {
+				void loadOnboarding();
+				void loadJarLevels();
+			}
 		} catch {
 			me = null;
+		}
+	}
+
+	async function loadJarLevels() {
+		if (!me?.authenticated || !me.profile) {
+			jarLevels = {};
+			return;
+		}
+		try {
+			const res = await fetch('/api/ink-jars');
+			if (!res.ok) return;
+			const body = (await res.json()) as InkJarsResponse;
+			if (!body.success || !body.jars) return;
+			jarLevels = Object.fromEntries(
+				Object.entries(body.jars).map(([color, jar]) => [color.toLowerCase(), jarRemainingFraction(jar)])
+			);
+		} catch {
+			// best-effort visual meter
 		}
 	}
 
@@ -201,6 +224,7 @@
 				const still = reconcileOps(pending, committedLookup, actorId);
 				drawOps = new Map(still.map((op) => [cellKey(op.x, op.y), op]));
 			}
+			if (landed.length > 0) void loadJarLevels();
 			if (isHomeDistrict && landed.length > 0) void checkObjectives();
 		} catch {
 			showBanner('error', 'Commit failed unexpectedly — try again.');
@@ -339,7 +363,7 @@
 			</div>
 
 			{#if drawTool === 'paint'}
-				<Palette bind:selected={selectedColor} />
+				<Palette bind:selected={selectedColor} levels={jarLevels} />
 			{/if}
 
 			<div class="commit-row">
@@ -395,6 +419,7 @@
 		align-items: center;
 		gap: 0.75rem;
 		padding: 0.75rem;
+		padding-bottom: 14.5rem;
 		font-family: system-ui, -apple-system, sans-serif;
 		background: #2b2b2b;
 		color: #eee;
@@ -583,12 +608,18 @@
 	}
 
 	.drawbar {
-		width: 100%;
-		max-width: 32rem;
+		position: fixed;
+		left: 0;
+		right: 0;
+		bottom: 0;
+		z-index: 25;
+		width: min(32rem, calc(100vw - 1rem));
+		margin: 0 auto;
 		background: #1e1e1e;
 		border: 1px solid #555;
-		border-radius: 0.5rem;
-		padding: 0.65rem 0.75rem;
+		border-radius: 0.75rem 0.75rem 0 0;
+		padding: 0.65rem 0.75rem calc(0.65rem + env(safe-area-inset-bottom, 0px));
+		box-shadow: 0 -8px 24px rgba(0, 0, 0, 0.42);
 	}
 
 	.tool-row {

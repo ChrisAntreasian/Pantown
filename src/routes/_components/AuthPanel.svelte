@@ -131,7 +131,7 @@
 {:else}
 	<h2>Welcome, {me.profile.display_name}</h2>
 	<p class="muted">Signed in as {me.user?.email}.</p>
-	<p class="muted">Use “sign out” in the header to end your session.</p>
+	<p class="muted">Use “sign out” in the menu drawer to end your session.</p>
 {/if}
 {#if linkError}
 	<p class="signup-error" role="alert">{linkError}</p>

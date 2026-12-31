@@ -2,18 +2,24 @@
 	// Color palette grid — extracted from the canvas page (ticket 015).
 	import { PALETTE } from '#lib/canvas';
 
-	let { selected = $bindable() }: { selected: string } = $props();
+	let {
+		selected = $bindable(),
+		levels = {}
+	}: { selected: string; levels?: Record<string, number> } = $props();
 </script>
 
 <div class="palette" role="group" aria-label="color palette">
 	{#each PALETTE as color (color)}
+		{@const level = Math.max(0, Math.min(1, levels[color.toLowerCase()] ?? 1))}
 		<button
 			class="swatch-btn"
 			class:selected={selected === color}
-			style:background-color="#{color}"
+			style={`--swatch-color:#${color}; --jar-level:${Math.round(level * 100)}%;`}
 			aria-label="select color {color}"
 			onclick={() => (selected = color)}
-		></button>
+		>
+			<span class="jar-fill" aria-hidden="true"></span>
+		</button>
 	{/each}
 </div>
 
@@ -27,18 +33,27 @@
 	}
 
 	.swatch-btn {
+		position: relative;
+		overflow: hidden;
 		aspect-ratio: 1;
 		min-height: 2.75rem;
 		border-radius: 0.5rem;
-		border: 2px solid transparent;
+		border: 2px solid rgba(255, 255, 255, 0.65);
 		padding: 0;
-		background: #3a3a3a; /* base button tone; overridden inline */
+		background: rgba(0, 0, 0, 0.28);
 		cursor: pointer;
 		transition:
 			transform 120ms ease-out,
 			box-shadow 120ms ease-out,
 			filter 120ms ease-out,
 			border-color 120ms ease-out;
+	}
+
+	.swatch-btn .jar-fill {
+		position: absolute;
+		inset: auto 0 0 0;
+		height: var(--jar-level, 100%);
+		background: var(--swatch-color, #808080);
 	}
 
 	.swatch-btn:hover {
@@ -52,7 +67,7 @@
 	}
 
 	.swatch-btn.selected {
-		border-color: #fff;
+		border-color: #fff8c4;
 		box-shadow:
 			0 0 0 2px #000,
 			0 0 0 5px rgba(255, 210, 63, 0.28),
