@@ -114,10 +114,13 @@
 		onkeydown={(event) => {
 			if (event.key === 'Enter' || event.key === ' ') {
 				event.preventDefault();
-				activateCell(
-					event.currentTarget as HTMLElement,
-					cursor ?? { x: Math.floor((size - 1) / 2), y: Math.floor((size - 1) / 2) }
-				);
+				const cell = cursor ?? { x: Math.floor((size - 1) / 2), y: Math.floor((size - 1) / 2) };
+				if (drawEnabled && onCellPointerDown) {
+					onCellPointerDown(cell);
+					onCellPointerUp?.();
+				} else {
+					activateCell(event.currentTarget as HTMLElement, cell);
+				}
 				return;
 			}
 			const dir: CellDir | null =
