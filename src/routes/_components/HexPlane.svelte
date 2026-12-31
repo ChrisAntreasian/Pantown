@@ -1380,11 +1380,6 @@ component (canvas page carries a third variant) under ticket 015. -->
 		font-size: 0.875rem;
 	}
 
-	.popup-canvas {
-		color: #9ecbff;
-		font-size: 0.875rem;
-	}
-
 	.popup-edit {
 		margin-right: 0.75rem;
 		background: #3a3a3a;
