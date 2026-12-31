@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import {
 	PALETTE,
+	cellsAlongLine,
 	cellFromPoint,
 	cellKey,
 	describeError,
@@ -50,6 +51,34 @@ describe('canvas helpers', () => {
 
 	it('cellKey round-trips', () => {
 		expect(cellKey(3, 4)).toBe('3,4');
+	});
+
+	it('cellsAlongLine walks contiguous cells between points', () => {
+		expect(cellsAlongLine({ x: 2, y: 2 }, { x: 2, y: 2 })).toEqual([{ x: 2, y: 2 }]);
+		expect(cellsAlongLine({ x: 0, y: 0 }, { x: 3, y: 0 })).toEqual([
+			{ x: 0, y: 0 },
+			{ x: 1, y: 0 },
+			{ x: 2, y: 0 },
+			{ x: 3, y: 0 }
+		]);
+		expect(cellsAlongLine({ x: 0, y: 0 }, { x: 0, y: 3 })).toEqual([
+			{ x: 0, y: 0 },
+			{ x: 0, y: 1 },
+			{ x: 0, y: 2 },
+			{ x: 0, y: 3 }
+		]);
+		expect(cellsAlongLine({ x: 0, y: 0 }, { x: 3, y: 3 })).toEqual([
+			{ x: 0, y: 0 },
+			{ x: 1, y: 1 },
+			{ x: 2, y: 2 },
+			{ x: 3, y: 3 }
+		]);
+		expect(cellsAlongLine({ x: 4, y: 1 }, { x: 1, y: 3 })).toEqual([
+			{ x: 4, y: 1 },
+			{ x: 3, y: 2 },
+			{ x: 2, y: 2 },
+			{ x: 1, y: 3 }
+		]);
 	});
 
 	// Keyboard cell navigation (review observation): the pure step math behind

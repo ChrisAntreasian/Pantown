@@ -6,6 +6,7 @@ import type { PixelRow } from './canvas';
 import { cellKey } from './canvas';
 import type { EditOp } from './editBuffer';
 import {
+	applyPixelChanges,
 	changeBelongsToDistrict,
 	describePruneLoss,
 	pruneBufferAgainstServer,
@@ -174,5 +175,74 @@ describe('changeBelongsToDistrict', () => {
 	it('rejects missing/odd district ids', () => {
 		const c: PixelChange = { eventType: 'INSERT', new: {}, old: null };
 		expect(changeBelongsToDistrict(c, DISTRICT)).toBe(false);
+	});
+});
+
+describe('applyPixelChanges', () => {
+	it('applies insert/update/delete deltas and returns sorted rows', () => {
+		const rows: PixelRow[] = [row(1, 0, ME, 'ff2d2d'), row(3, 0, OTHER, '2d7dd2')];
+		const changes: PixelChange[] = [
+			{
+				eventType: 'INSERT',
+				new: {
+					district_id: 'aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa',
+					x: 2,
+					y: 0,
+					color_hex: 'ffd23f',
+					owner_profile_id: ME,
+					ink_cost: 10,
+					version: 1
+				},
+				old: null
+			},
+			{
+				eventType: 'UPDATE',
+				new: {
+					district_id: 'aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa',
+					x: 1,
+					y: 0,
+					color_hex: '7ac74f',
+					owner_profile_id: OTHER,
+					ink_cost: 11,
+					version: 2
+				},
+				old: {
+					district_id: 'aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa',
+					x: 1,
+					y: 0,
+					color_hex: 'ff2d2d',
+					owner_profile_id: ME,
+					ink_cost: 10,
+					version: 1
+				}
+			},
+			{
+				eventType: 'DELETE',
+				new: null,
+				old: {
+					district_id: 'aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa',
+					x: 3,
+					y: 0,
+					color_hex: '2d7dd2',
+					owner_profile_id: OTHER,
+					ink_cost: 10,
+					version: 1
+				}
+			}
+		];
+		const out = applyPixelChanges(rows, changes);
+		expect(out).toEqual([
+			{ x: 1, y: 0, color_hex: '7ac74f', owner_profile_id: OTHER, ink_cost: 11, version: 2 },
+			{ x: 2, y: 0, color_hex: 'ffd23f', owner_profile_id: ME, ink_cost: 10, version: 1 }
+		]);
+	});
+
+	it('ignores malformed payload rows without throwing', () => {
+		const rows: PixelRow[] = [row(0, 0, ME)];
+		const out = applyPixelChanges(rows, [
+			{ eventType: 'INSERT', new: { x: 1 }, old: null },
+			{ eventType: 'DELETE', new: null, old: { y: 0 } }
+		]);
+		expect(out).toEqual(rows);
 	});
 });

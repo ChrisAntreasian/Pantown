@@ -2,6 +2,7 @@
 // Transport lives in districtLive.ts; the commit RPCs stay the source of truth.
 
 import { cellKey } from './canvas';
+import type { PixelRow } from './canvas';
 import type { CommittedLookup, EditOp } from './editBuffer';
 
 /** One WAL change on public.pixels (postgres_changes payload, loosely typed —
@@ -14,12 +15,65 @@ export interface PixelChange {
 	old: Record<string, unknown> | null;
 }
 
+/** Shape the client can apply directly to its local pixel rows. */
+export interface PixelChangeRow {
+	district_id: string;
+	x: number;
+	y: number;
+	color_hex: string;
+	owner_profile_id: string;
+	ink_cost: number;
+	version: number;
+}
+
+function isPixelChangeRow(value: unknown): value is PixelChangeRow {
+	const row = value as PixelChangeRow | null;
+	return Boolean(
+		row &&
+			typeof row.district_id === 'string' &&
+			typeof row.x === 'number' &&
+			typeof row.y === 'number' &&
+			typeof row.color_hex === 'string' &&
+			typeof row.owner_profile_id === 'string' &&
+			typeof row.ink_cost === 'number' &&
+			typeof row.version === 'number'
+	);
+}
+
 /** Does a change payload belong to a district? The channel filter already
  * scopes this; DistrictLive uses it as a defensive second gate. */
 export function changeBelongsToDistrict(change: PixelChange, districtId: string): boolean {
 	const row = change.eventType === 'DELETE' ? change.old : change.new;
 	const id = row?.district_id;
 	return typeof id === 'string' && id.toLowerCase() === districtId.toLowerCase();
+}
+
+/**
+ * Apply realtime pixel changes to an in-memory row set. Intended for snappy
+ * UI updates between full refreshes; callers should still reconcile against
+ * server truth periodically.
+ */
+export function applyPixelChanges(rows: PixelRow[], changes: PixelChange[]): PixelRow[] {
+	const byCell = new Map<string, PixelRow>(rows.map((r) => [cellKey(r.x, r.y), r]));
+	for (const change of changes) {
+		if (change.eventType === 'DELETE') {
+			const oldRow = isPixelChangeRow(change.old) ? change.old : null;
+			if (!oldRow) continue;
+			byCell.delete(cellKey(oldRow.x, oldRow.y));
+			continue;
+		}
+		const newRow = isPixelChangeRow(change.new) ? change.new : null;
+		if (!newRow) continue;
+		byCell.set(cellKey(newRow.x, newRow.y), {
+			x: newRow.x,
+			y: newRow.y,
+			color_hex: newRow.color_hex,
+			owner_profile_id: newRow.owner_profile_id,
+			ink_cost: newRow.ink_cost,
+			version: newRow.version
+		});
+	}
+	return [...byCell.values()].sort((a, b) => (a.x === b.x ? a.y - b.y : a.x - b.x));
 }
 
 /** Connection status of the district live layer, as the UI should read it. */

@@ -5,7 +5,7 @@ import { PUBLIC_SUPABASE_ANON_KEY, PUBLIC_SUPABASE_URL } from '$app/env/public';
 import { cellKey, type CanvasState, type PixelRow } from '#lib/canvas';
 import type { ClaimsState } from '#lib/claims';
 import { DistrictLive } from '#lib/districtLive';
-import type { LiveStatus } from '#lib/live';
+import { applyPixelChanges, type LiveStatus, type PixelChange } from '#lib/live';
 
 const POLL_MS = 4000;
 
@@ -44,6 +44,17 @@ export class DistrictFeed {
 		return this.canvasState
 			? `/api/districts/${this.getDistrictId()}/tile?v=${this.tileKey}`
 			: undefined;
+	}
+
+	/** Apply realtime deltas to the current rows immediately (best effort). */
+	private applyLiveDelta(changes: PixelChange[]): void {
+		if (!this.canvasState) return;
+		this.canvasState = {
+			...this.canvasState,
+			pixels: applyPixelChanges(this.canvasState.pixels, changes)
+		};
+		this.tileKey += 1;
+		this.nowMs = Date.now();
 	}
 
 	async refresh() {
@@ -118,7 +129,10 @@ export class DistrictFeed {
 			districtId: this.getDistrictId(),
 			url: PUBLIC_SUPABASE_URL,
 			anonKey: PUBLIC_SUPABASE_ANON_KEY,
-			onPixelChanges: () => void this.refresh(),
+			onPixelChanges: (changes) => {
+				this.applyLiveDelta(changes);
+				void this.refresh();
+			},
 			onPresence: (n) => (this.painterCount = n),
 			onStatus: (s) => (this.liveStatus = s)
 		});
