@@ -1,11 +1,18 @@
 <script lang="ts">
 	// District viewer shell: session identity, onboarding and banner state;
 	// district data + tile polling live in districtFeed.svelte.ts, UI in
-	// ./_components (ticket 015). All writes go through /api routes ->
-	// place_pixel / reclaim_pixel RPCs; tile updates arrive by polling.
+	// ./_components (ticket 015). This page now uses buffered draw commits:
+	// users paint/erase freely, then persist in one "Commit ink" action.
 	import { onMount } from 'svelte';
 	import { page } from '$app/state';
-	import { PALETTE, cellFromPoint, cellKey } from '#lib/canvas';
+	import { PALETTE, cellKey, cellsAlongLine, describeError } from '#lib/canvas';
+	import {
+		applyEdit,
+		commitEditBuffer,
+		previewEditCosts,
+		reconcileOps,
+		type EditOp
+	} from '#lib/editBuffer';
 	import type { MeResponse } from '../../api/me/+server';
 	import {
 		rewardSummary,
@@ -13,8 +20,6 @@
 		type ObjectiveReward,
 		type OnboardingState
 	} from '#lib/onboarding';
-	import { ownerLabel } from '#lib/claims';
-	import CellActions from './_components/CellActions.svelte';
 	import ClaimsPanel from './_components/ClaimsPanel.svelte';
 	import { DistrictFeed, POLL_MS } from './_components/districtFeed.svelte';
 	import HomeBar from './_components/HomeBar.svelte';
@@ -42,7 +47,12 @@
 
 	// interaction state
 	let selectedColor = $state<string>(PALETTE[0]);
-	let pending = $state<{ x: number; y: number } | null>(null);
+	let drawTool = $state<'paint' | 'erase'>('paint');
+	let drawing = $state(false);
+	let lastDrawCell = $state<{ x: number; y: number } | null>(null);
+	let drawNotice = $state<string | null>(null);
+	let drawOps = $state.raw(new Map<string, EditOp>());
+	let commitProgress = $state<{ done: number; total: number } | null>(null);
 	let banner = $state<
 		| {
 				kind: 'error' | 'ok';
@@ -59,10 +69,17 @@
 	let lastCommittedCell = $state<{ x: number; y: number } | null>(null);
 	let lastCommittedToken = $state(0);
 
-	let pendingPixel = $derived(
-		pending ? (feed.pixelMap.get(cellKey(pending.x, pending.y)) ?? null) : null
+	let committedLookup = $derived(
+		new Map((feed.canvasState?.pixels ?? []).map((p) => [cellKey(p.x, p.y), p]))
 	);
-	let pendingOwnerName = $derived(pendingPixel ? ownerLabel(pendingPixel.owner_profile_id, feed.claims) : null);
+	let drawPreview = $derived.by(() => {
+		if (!feed.canvasState || !actorId) return null;
+		try {
+			return previewEditCosts(drawOps.values(), committedLookup, feed.canvasState.params, actorId);
+		} catch {
+			return null;
+		}
+	});
 
 	onMount(() => {
 		void loadMe();
@@ -117,29 +134,88 @@
 		bannerTimer = setTimeout(() => (banner = null), 6000);
 	}
 
-	function onTileClick(event: MouseEvent) {
-		if (!feed.canvasState || feed.busy) return;
-		const target = event.currentTarget as HTMLElement;
-		const cell = cellFromPoint(
-			event.clientX,
-			event.clientY,
-			target.getBoundingClientRect(),
-			feed.canvasState.district.size
+	function applyDrawCell(x: number, y: number) {
+		if (!feed.canvasState || !actorId) return;
+		const result = applyEdit(
+			drawOps,
+			committedLookup,
+			x,
+			y,
+			feed.canvasState.district.size,
+			drawTool === 'paint' ? { type: 'paint', color: selectedColor } : { type: 'erase' },
+			actorId
 		);
-		if (!cell) return;
-		pending = pending && pending.x === cell.x && pending.y === cell.y ? null : cell;
+		if (result.rejected) {
+			drawNotice = describeError(result.rejected);
+			return;
+		}
+		if (result.changed) drawOps = result.ops;
 	}
 
-	/** After a successful cell write: clear selection, refresh, recheck home objectives. */
-	async function onCellCommitted() {
-		const committedCell = pending;
-		pending = null;
-		if (committedCell) {
-			lastCommittedCell = committedCell;
-			lastCommittedToken += 1;
+	function onCellPointerDown(cell: { x: number; y: number }) {
+		if (!actorId || feed.busy) return;
+		drawing = true;
+		lastDrawCell = null;
+		drawNotice = null;
+		onCellPointerMove(cell);
+	}
+
+	function onCellPointerMove(cell: { x: number; y: number }) {
+		if (!drawing || !feed.canvasState || !actorId) return;
+		const from = lastDrawCell;
+		const segment = from ? cellsAlongLine(from, cell) : [cell];
+		for (const point of segment) applyDrawCell(point.x, point.y);
+		lastDrawCell = cell;
+	}
+
+	function onCellPointerUp() {
+		drawing = false;
+		lastDrawCell = null;
+	}
+
+	async function commitInk() {
+		if (!actorId || !feed.canvasState || drawOps.size === 0 || feed.busy) return;
+		feed.busy = true;
+		commitProgress = null;
+		drawNotice = null;
+		const pending = [...drawOps.values()];
+		try {
+			const outcome = await commitEditBuffer(pending, districtId, fetch, (done, total) => {
+				commitProgress = { done, total };
+			});
+			const landed = outcome.succeeded;
+			if (landed.length > 0) {
+				lastCommittedCell = { x: landed[landed.length - 1].x, y: landed[landed.length - 1].y };
+				lastCommittedToken += 1;
+			}
+			await feed.refresh();
+			if (outcome.ok) {
+				drawOps = new Map();
+				showBanner('ok', `Committed ${landed.length} ink change${landed.length === 1 ? '' : 's'}.`);
+			} else {
+				const message =
+					(landed.length > 0
+						? `${landed.length} change${landed.length === 1 ? '' : 's'} committed, then: `
+						: '') + describeError(outcome.failure?.error);
+				showBanner('error', message);
+				const still = reconcileOps(pending, committedLookup, actorId);
+				drawOps = new Map(still.map((op) => [cellKey(op.x, op.y), op]));
+			}
+			if (isHomeDistrict && landed.length > 0) void checkObjectives();
+		} catch {
+			showBanner('error', 'Commit failed unexpectedly — try again.');
+		} finally {
+			commitProgress = null;
+			feed.busy = false;
+			drawing = false;
+			lastDrawCell = null;
 		}
-		await feed.refresh();
-		if (isHomeDistrict) void checkObjectives();
+	}
+
+	function discardInk() {
+		if (feed.busy) return;
+		drawOps = new Map();
+		drawNotice = null;
 	}
 </script>
 
@@ -235,31 +311,72 @@
 			name={feed.canvasState.district.name}
 			flashCell={lastCommittedCell}
 			flashToken={lastCommittedToken}
-			onclick={onTileClick}
+			drawEnabled={Boolean(actorId)}
+			bufferOps={[...drawOps.values()]}
+			onCellPointerDown={onCellPointerDown}
+			onCellPointerMove={onCellPointerMove}
+			onCellPointerUp={onCellPointerUp}
 		/>
 
-		{#if pending}
-			<CellActions
-				{pending}
-				pixel={pendingPixel}
-				{pendingOwnerName}
-				{selectedColor}
-				params={feed.canvasState.params}
-				{districtId}
-				{actorId}
-				bind:busy={feed.busy}
-				onClose={() => (pending = null)}
-				onDone={showBanner}
-				onCommitted={onCellCommitted}
-				onRefresh={feed.refresh}
-			/>
-		{/if}
+		<section class="drawbar" aria-label="draw controls">
+			<div class="tool-row">
+				<button
+					type="button"
+					class="tool-toggle"
+					class:active={drawTool === 'paint'}
+					onclick={() => (drawTool = 'paint')}
+				>
+					Paint
+				</button>
+				<button
+					type="button"
+					class="tool-toggle"
+					class:active={drawTool === 'erase'}
+					onclick={() => (drawTool = 'erase')}
+				>
+					Erase
+				</button>
+			</div>
 
-		<Palette bind:selected={selectedColor} />
+			{#if drawTool === 'paint'}
+				<Palette bind:selected={selectedColor} />
+			{/if}
+
+			<div class="commit-row">
+				{#if drawPreview}
+					<p class="commit-preview">
+						{drawOps.size} buffered · {drawPreview.totalInkOut} ink out
+						{#if drawPreview.reclaimCount > 0}
+							· reclaim +{drawPreview.inkRefund}
+						{/if}
+					</p>
+				{:else}
+					<p class="commit-preview">sign in to draw and commit ink</p>
+				{/if}
+				<div class="commit-actions">
+					<button type="button" class="discard-btn" disabled={drawOps.size === 0 || feed.busy} onclick={discardInk}>
+						Discard
+					</button>
+					<button type="button" class="commit-btn" disabled={drawOps.size === 0 || feed.busy || !actorId} onclick={commitInk}>
+						{feed.busy ? 'Committing…' : 'Commit ink'}
+					</button>
+				</div>
+				{#if commitProgress}
+					<p class="commit-progress">
+						Committing {commitProgress.done}/{commitProgress.total}…
+					</p>
+				{/if}
+				{#if drawNotice}
+					<p class="draw-notice" role="status">{drawNotice}</p>
+				{/if}
+			</div>
+		</section>
 
 		<p class="hint">
-			Tap a cell, then Place. Taxes: place {feed.canvasState.params.place_tax_percent}%, reclaim
-			{feed.canvasState.params.reclaim_tax_percent}%.
+			{drawTool === 'paint'
+				? 'Drag or tap to paint buffered ink, then Commit ink to persist.'
+				: 'Drag or tap to buffer erases of your own pixels, then Commit ink.'}
+			Taxes: place {feed.canvasState.params.place_tax_percent}%, reclaim {feed.canvasState.params.reclaim_tax_percent}%.
 			{feed.liveStatus === 'live'
 				? 'Live updates on — other painters appear as they commit.'
 				: `Tile updates every ${POLL_MS / 1000}s.`}
@@ -463,6 +580,94 @@
 		font-size: 0.8rem;
 		opacity: 0.7;
 		margin: 0;
+	}
+
+	.drawbar {
+		width: 100%;
+		max-width: 32rem;
+		background: #1e1e1e;
+		border: 1px solid #555;
+		border-radius: 0.5rem;
+		padding: 0.65rem 0.75rem;
+	}
+
+	.tool-row {
+		display: flex;
+		gap: 0.5rem;
+		margin-bottom: 0.6rem;
+	}
+
+	.tool-toggle {
+		font: inherit;
+		padding: 0.5rem 0.85rem;
+		border: 1px solid #666;
+		border-radius: 0.45rem;
+		background: #3a3a3a;
+		color: #eee;
+		cursor: pointer;
+	}
+
+	.tool-toggle.active {
+		background: #ffd23f;
+		color: #222;
+		border-color: #ffd23f;
+		font-weight: 700;
+	}
+
+	.commit-row {
+		margin-top: 0.7rem;
+		display: flex;
+		flex-direction: column;
+		gap: 0.45rem;
+	}
+
+	.commit-preview {
+		margin: 0;
+		font-size: 0.875rem;
+		opacity: 0.9;
+	}
+
+	.commit-actions {
+		display: flex;
+		gap: 0.5rem;
+	}
+
+	.commit-btn,
+	.discard-btn {
+		font: inherit;
+		border: 1px solid #666;
+		border-radius: 0.5rem;
+		padding: 0.6rem 0.9rem;
+		min-height: 2.5rem;
+		cursor: pointer;
+	}
+
+	.discard-btn {
+		background: #323232;
+		color: #eee;
+	}
+
+	.commit-btn {
+		background: #ffd23f;
+		border-color: #ffd23f;
+		color: #222;
+		font-weight: 700;
+	}
+
+	.commit-btn:disabled,
+	.discard-btn:disabled {
+		opacity: 0.45;
+		cursor: default;
+	}
+
+	.commit-progress,
+	.draw-notice {
+		margin: 0;
+		font-size: 0.82rem;
+	}
+
+	.draw-notice {
+		color: #ffcd7a;
 	}
 
 	@media (min-width: 48rem) {
