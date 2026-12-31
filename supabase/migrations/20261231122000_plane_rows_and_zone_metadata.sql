@@ -46,6 +46,9 @@ as $$
   ) lr on true;
 $$;
 
+update public.districts
+set plane_q = null, plane_r = null;
+
 with ranked as (
   select
     d.id,
