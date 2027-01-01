@@ -124,6 +124,45 @@ export interface EditPreview {
 }
 
 /**
+ * Per-colour deltas against current jar balances after applying buffered ops.
+ * Negative = spend, positive = refund. Uses the same integer cost/tax math as
+ * previewEditCosts so UI gating can prevent obviously impossible paint strokes.
+ */
+export function previewColorDeltas(
+	ops: Iterable<EditOp>,
+	committed: CommittedLookup,
+	rates: EditRates,
+	myId?: string
+): Record<string, number> {
+	let owned = 0;
+	if (myId) {
+		for (const row of committed.values()) {
+			if (row.owner_profile_id === myId) owned += 1;
+		}
+	}
+	const deltas: Record<string, number> = {};
+	for (const op of ops) {
+		if (op.kind === 'place') {
+			const color = op.color.toLowerCase();
+			const cost = discountedPixelCost(rates.pixel_ink_cost, owned, rates.volume_discount ?? null);
+			const tax = taxPreview(cost, rates.place_tax_percent);
+			deltas[color] = (deltas[color] ?? 0) - (cost + tax);
+			if (!committed.has(cellKey(op.x, op.y))) owned += 1;
+			continue;
+		}
+		const row = committed.get(cellKey(op.x, op.y));
+		if (!row) continue;
+		const color = row.color_hex.toLowerCase();
+		const reclaimTax = taxPreview(row.ink_cost, rates.reclaim_tax_percent);
+		const reclaimFee = rates.reclaim_fee ?? 0;
+		const net = row.ink_cost - reclaimTax - reclaimFee;
+		deltas[color] = (deltas[color] ?? 0) + net;
+		if (myId && row.owner_profile_id === myId) owned -= 1;
+	}
+	return deltas;
+}
+
+/**
  * Sum per-pixel cost/tax across the buffered ops with the math place_pixel /
  * reclaim_pixel will apply — volume-discount tiers included (held-pixel count
  * tracked like the server's, so tiers can qualify mid-commit).

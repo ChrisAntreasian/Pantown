@@ -19,6 +19,7 @@
 		applyEdit,
 		canEditDistrict,
 		commitEditBuffer,
+		previewColorDeltas,
 		previewEditCosts,
 		reconcileOps,
 		type CommittedLookup,
@@ -44,7 +45,7 @@
 		type PlacedDistrict,
 		type PlaneDistrictMeta
 	} from '#lib/plane';
-	import { jarRemainingFraction, type InkJarsResponse } from '#lib/jars';
+	import { jarRemainingAmount, type InkJarsResponse } from '#lib/jars';
 	import { LruCache } from '#lib/pixelCache';
 	import type { MeResponse } from '../api/me/+server';
 	import type { PlayerPublicInfo } from '../api/players/[id]/+server';
@@ -310,7 +311,8 @@
 	let ops = $state.raw(new Map<string, EditOp>());
 	let editTool = $state<'paint' | 'erase'>('paint');
 	let editColor = $state(PALETTE[2]);
-	let editJarLevels = $state<Record<string, number>>({});
+	let editJarAmounts = $state<Record<string, number>>({});
+	let editJarCapacities = $state<Record<string, number>>({});
 	let editNotice = $state<string | null>(null);
 	let confirmOpen = $state(false);
 	let discardOpen = $state(false);
@@ -327,6 +329,22 @@
 			console.warn('editPreview: cost preview failed — malformed server rates?', err);
 			return null;
 		}
+	});
+	const projectedEditJarLevels = $derived.by(() => {
+		const levels: Record<string, number> = {};
+		const deltas =
+			editRates && myId ? previewColorDeltas(ops.values(), editCommitted, editRates, myId) : {};
+		const colors = new Set<string>([
+			...Object.keys(editJarAmounts),
+			...Object.keys(editJarCapacities),
+			...Object.keys(deltas)
+		]);
+		for (const color of colors) {
+			const remaining = Math.max(0, (editJarAmounts[color] ?? 0) + (deltas[color] ?? 0));
+			const capacity = Math.max(1, editJarCapacities[color] ?? remaining);
+			levels[color] = Math.max(0, Math.min(1, remaining / capacity));
+		}
+		return levels;
 	});
 
 	/** Pulsing silhouette of the buffered cells. */
@@ -375,7 +393,8 @@
 
 	async function loadJarLevels() {
 		if (!me?.authenticated || !me.profile) {
-			editJarLevels = {};
+			editJarAmounts = {};
+			editJarCapacities = {};
 			return;
 		}
 		try {
@@ -383,12 +402,23 @@
 			if (!res.ok) return;
 			const body = (await res.json()) as InkJarsResponse;
 			if (!body.success || !body.jars) return;
-			editJarLevels = Object.fromEntries(
-				Object.entries(body.jars).map(([color, jar]) => [color.toLowerCase(), jarRemainingFraction(jar)])
+			editJarAmounts = Object.fromEntries(
+				Object.entries(body.jars).map(([color, jar]) => [color.toLowerCase(), jarRemainingAmount(jar)])
+			);
+			editJarCapacities = Object.fromEntries(
+				Object.entries(body.jars).map(([color, jar]) => [color.toLowerCase(), Math.max(1, jar.total + jar.deployed)])
 			);
 		} catch {
 			// best-effort visual meter
 		}
+	}
+
+	function hasEditColorInkAfter(next: Map<string, EditOp>, color: string): boolean {
+		if (!editRates || !myId) return true;
+		const deltas = previewColorDeltas(next.values(), editCommitted, editRates, myId);
+		const lower = color.toLowerCase();
+		const remaining = (editJarAmounts[lower] ?? 0) + (deltas[lower] ?? 0);
+		return remaining >= 0;
 	}
 
 	/** Push fresh server rows into the LRU cache + reactive mirror. */
@@ -447,7 +477,13 @@
 			editNotice = describeError(r.rejected);
 			return;
 		}
-		if (r.changed) ops = r.ops;
+		if (r.changed) {
+			if (editTool === 'paint' && !hasEditColorInkAfter(r.ops, editColor)) {
+				editNotice = describeError('insufficient_color_ink');
+				return;
+			}
+			ops = r.ops;
+		}
 	}
 
 	/** Commit buffered changes (one batch request) and reconcile. */
@@ -919,7 +955,10 @@
 
 	$effect(() => {
 		if (me?.authenticated && me.profile) void loadJarLevels();
-		else editJarLevels = {};
+		else {
+			editJarAmounts = {};
+			editJarCapacities = {};
+		}
 	});
 
 	const pinnedScreen = $derived(pinned ? worldToScreen(pinned.wx, pinned.wy) : null);
@@ -1134,7 +1173,7 @@ component (canvas page carries a third variant) under ticket 015. -->
 								⌫ erase
 							</button>
 							{#each PALETTE as color (color)}
-								{@const level = Math.max(0, Math.min(1, editJarLevels[color.toLowerCase()] ?? 1))}
+								{@const level = Math.max(0, Math.min(1, projectedEditJarLevels[color.toLowerCase()] ?? 1))}
 								<button
 									type="button"
 									class="swatch"
@@ -1577,7 +1616,7 @@ component (canvas page carries a third variant) under ticket 015. -->
 		position: relative;
 		width: 1.75rem;
 		height: 1.75rem;
-		border-radius: 0.375rem;
+		border-radius: 0.28rem 0.28rem 0.46rem 0.46rem;
 		border: 2px solid rgba(255, 255, 255, 0.65);
 		background: rgba(0, 0, 0, 0.25);
 		cursor: pointer;
@@ -1590,6 +1629,30 @@ component (canvas page carries a third variant) under ticket 015. -->
 		height: var(--jar-level, 100%);
 		background: var(--swatch-color, #808080);
 		border-radius: 0.2rem;
+	}
+
+	.tool-row .swatch::before {
+		content: '';
+		position: absolute;
+		top: 0.08rem;
+		left: 28%;
+		width: 44%;
+		height: 0.18rem;
+		border-radius: 0.22rem;
+		border: 1px solid rgba(255, 255, 255, 0.42);
+		background: rgba(0, 0, 0, 0.2);
+	}
+
+	.tool-row .swatch::after {
+		content: '';
+		position: absolute;
+		left: 0.12rem;
+		top: 0.25rem;
+		bottom: 0.24rem;
+		width: 0.18rem;
+		border-radius: 999px;
+		background: rgba(255, 255, 255, 0.25);
+		pointer-events: none;
 	}
 
 	/* Invisible extension to a 44px touch target without changing the swatch

@@ -3,7 +3,7 @@
 	// deployed / total from /api/ink-jars. Total = 0 renders an empty jar.
 	import type { MeResponse } from '../api/me/+server';
 	import type { InkJar, InkJarsResponse } from '#lib/jars';
-	import { isColorKey, jarRemainingFraction } from '#lib/jars';
+	import { isColorKey, jarFillFraction, jarRemainingAmount } from '#lib/jars';
 	import { loadJson } from '#lib/loadJson';
 	import Tooltip from './Tooltip.svelte';
 
@@ -61,7 +61,7 @@
 {:else}
 	<ul class="jars" aria-label="ink jars">
 		{#each entries as [color, jar] (color)}
-			{@const fill = jarRemainingFraction(jar)}
+			{@const fill = jarFillFraction(jar)}
 			{@const label = colourNames[color] ?? `#${color}`}
 			{@const ink = isColorKey(color) ? color : '808080'}
 			<li>
@@ -73,8 +73,8 @@
 					{/snippet}
 					{#snippet content()}
 						<strong>{label}</strong>
-						<div>remaining {Math.max(jar.total - jar.deployed, 0)} / total {jar.total}</div>
-						<div>{Math.round(fill * 100)}% remaining</div>
+						<div>remaining {jarRemainingAmount(jar)}</div>
+						<div>{Math.round(fill * 100)}% jar fill</div>
 					{/snippet}
 				</Tooltip>
 				<span class="jar-label">{label}</span>
@@ -131,13 +131,14 @@
 
 	/* The jar itself (design §5: CSS jar): a fill layer, height = fill %. */
 	.jar {
+		position: relative;
 		display: flex;
 		align-items: flex-end;
 		width: 2rem;
 		height: 2.75rem;
 		border: 2px solid rgba(255, 255, 255, 0.8);
 		border-top-width: 3px;
-		border-radius: 0.25rem 0.25rem 0.5rem;
+		border-radius: 0.25rem 0.25rem 0.58rem 0.58rem;
 		background: rgba(255, 255, 255, 0.08);
 		overflow: hidden;
 		box-shadow: inset 0 0 0 1px rgba(0, 0, 0, 0.25);
@@ -147,6 +148,30 @@
 		width: 100%;
 		background: var(--ink, #808080);
 		transition: height 0.3s ease;
+	}
+
+	.jar::before {
+		content: '';
+		position: absolute;
+		top: 0.08rem;
+		left: 30%;
+		width: 40%;
+		height: 0.22rem;
+		border-radius: 0.2rem;
+		border: 1px solid rgba(255, 255, 255, 0.45);
+		background: rgba(0, 0, 0, 0.22);
+	}
+
+	.jar::after {
+		content: '';
+		position: absolute;
+		left: 0.16rem;
+		top: 0.34rem;
+		bottom: 0.3rem;
+		width: 0.2rem;
+		border-radius: 999px;
+		background: rgba(255, 255, 255, 0.28);
+		pointer-events: none;
 	}
 
 	.jar-label {

@@ -9,6 +9,7 @@ import {
 	canEditDistrict,
 	commitEditBuffer,
 	MAX_OPS_PER_COMMIT,
+	previewColorDeltas,
 	previewEditCosts,
 	reconcileOps,
 	type CommittedLookup,
@@ -124,6 +125,31 @@ describe('previewEditCosts — integer cost math', () => {
 		expect(p.inkSpend).toBe(9); // 3 x 3
 		expect(p.taxSpend).toBe(0); // floor(3*5/100)=0 per pixel
 		expect(p.totalInkOut).toBe(9);
+	});
+
+	describe('previewColorDeltas — per-colour jar deltas', () => {
+		it('charges placement to the placed colour (cost + tax)', () => {
+			const ops: EditOp[] = [{ x: 0, y: 0, kind: 'place', color: 'FF0000' }];
+			const deltas = previewColorDeltas(
+				ops,
+				new Map(),
+				{ pixel_ink_cost: 20, place_tax_percent: 10, reclaim_tax_percent: 0 },
+				ME
+			);
+			expect(deltas.ff0000).toBe(-22);
+		});
+
+		it('refunds reclaim net to the reclaimed pixel colour', () => {
+			const committed: CommittedLookup = new Map([['1,1', row(1, 1, ME, 40, '2d7dd2')]]);
+			const ops: EditOp[] = [{ x: 1, y: 1, kind: 'reclaim', color: '' }];
+			const deltas = previewColorDeltas(ops, committed, {
+				pixel_ink_cost: 1,
+				place_tax_percent: 0,
+				reclaim_tax_percent: 10,
+				reclaim_fee: 2
+			});
+			expect(deltas['2d7dd2']).toBe(34); // 40 - 4 - 2
+		});
 	});
 
 	it('tax is per-pixel floor math, never rounded up in bulk', () => {

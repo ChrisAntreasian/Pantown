@@ -1,5 +1,5 @@
 // Ink-jar data shapes (design §5): one jar per colour the user owns;
-// fill % = deployed / total, display-only. total = 0 renders an empty jar.
+// display-only. `total` is current remaining ink for that colour.
 
 /** One colour's jar numbers, as returned by the get_ink_jars RPC. */
 export interface InkJar {
@@ -18,18 +18,19 @@ export interface InkJarsResponse {
 }
 
 /**
- * Jar fill fraction in [0, 1]. total <= 0 is an empty jar; over-deployed
- * clamps to full. Display-only float — never economy math (integers only).
+ * Jar fill fraction in [0, 1]. We infer a visual capacity as
+ * remaining + deployed, so the jar empties as remaining decreases.
  */
 export function jarFillFraction(jar: InkJar | undefined): number {
-	if (!jar || jar.total <= 0) return 0;
-	return Math.min(jar.deployed / jar.total, 1);
+	if (!jar) return 0;
+	const capacity = jar.total + jar.deployed;
+	if (capacity <= 0) return 0;
+	return Math.max(0, Math.min(jar.total / capacity, 1));
 }
 
-/** Remaining jar fraction in [0, 1] (empties as ink is used). */
-export function jarRemainingFraction(jar: InkJar | undefined): number {
-	if (!jar || jar.total <= 0) return 0;
-	return Math.max(0, (jar.total - jar.deployed) / jar.total);
+/** Remaining jar amount (integer units). */
+export function jarRemainingAmount(jar: InkJar | undefined): number {
+	return Math.max(0, jar?.total ?? 0);
 }
 
 /** True for a 6-digit hex colour key — guards inline-style interpolation. */

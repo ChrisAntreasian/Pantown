@@ -1,12 +1,12 @@
-// Ticket 020: jar fill-fraction math (design §5 — fill = deployed/total,
-// total = 0 is an empty jar, never a divide-by-zero).
+// Jar fill-fraction math: fill = remaining / (remaining + deployed),
+// with safe handling for missing/zero/invalid values.
 
 import { describe, expect, it } from 'vitest';
 import { isColorKey, jarFillFraction } from './jars';
 
 describe('jarFillFraction', () => {
-	it('deployed / total', () => {
-		expect(jarFillFraction({ total: 10, deployed: 4 })).toBeCloseTo(0.4);
+	it('remaining / (remaining + deployed)', () => {
+		expect(jarFillFraction({ total: 10, deployed: 4 })).toBeCloseTo(10 / 14);
 	});
 
 	it('total = 0 -> empty jar, no divide-by-zero', () => {
@@ -18,8 +18,8 @@ describe('jarFillFraction', () => {
 		expect(jarFillFraction(undefined)).toBe(0);
 	});
 
-	it('over-deployed clamps to full', () => {
-		expect(jarFillFraction({ total: 3, deployed: 9 })).toBe(1);
+	it('stays within [0,1] even with odd inputs', () => {
+		expect(jarFillFraction({ total: 3, deployed: 9 })).toBeCloseTo(0.25);
 	});
 
 	it('negative total is treated as empty', () => {

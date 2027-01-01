@@ -37,7 +37,7 @@
 		overflow: hidden;
 		aspect-ratio: 1;
 		min-height: 2.75rem;
-		border-radius: 0.5rem;
+		border-radius: 0.35rem 0.35rem 0.55rem 0.55rem;
 		border: 2px solid rgba(255, 255, 255, 0.65);
 		padding: 0;
 		background: rgba(0, 0, 0, 0.28);
@@ -54,6 +54,31 @@
 		inset: auto 0 0 0;
 		height: var(--jar-level, 100%);
 		background: var(--swatch-color, #808080);
+	}
+
+	.swatch-btn::before {
+		content: '';
+		position: absolute;
+		top: 0.15rem;
+		left: 28%;
+		width: 44%;
+		height: 0.3rem;
+		border-radius: 0.25rem;
+		border: 1px solid rgba(255, 255, 255, 0.45);
+		background: rgba(0, 0, 0, 0.22);
+		z-index: 1;
+	}
+
+	.swatch-btn::after {
+		content: '';
+		position: absolute;
+		left: 0.22rem;
+		top: 0.42rem;
+		bottom: 0.4rem;
+		width: 0.26rem;
+		border-radius: 999px;
+		background: rgba(255, 255, 255, 0.28);
+		pointer-events: none;
 	}
 
 	.swatch-btn:hover {

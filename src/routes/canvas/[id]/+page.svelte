@@ -9,11 +9,12 @@
 	import {
 		applyEdit,
 		commitEditBuffer,
+		previewColorDeltas,
 		previewEditCosts,
 		reconcileOps,
 		type EditOp
 	} from '#lib/editBuffer';
-	import { jarRemainingFraction, type InkJarsResponse } from '#lib/jars';
+	import { jarRemainingAmount, type InkJarsResponse } from '#lib/jars';
 	import type { MeResponse } from '../../api/me/+server';
 	import {
 		rewardSummary,
@@ -53,7 +54,8 @@
 	let lastDrawCell = $state<{ x: number; y: number } | null>(null);
 	let drawNotice = $state<string | null>(null);
 	let drawOps = $state.raw(new Map<string, EditOp>());
-	let jarLevels = $state<Record<string, number>>({});
+	let jarAmounts = $state<Record<string, number>>({});
+	let jarCapacities = $state<Record<string, number>>({});
 	let commitProgress = $state<{ done: number; total: number } | null>(null);
 	let banner = $state<
 		| {
@@ -82,6 +84,24 @@
 			return null;
 		}
 	});
+	let projectedJarLevels = $derived.by(() => {
+		const levels: Record<string, number> = {};
+		const deltas =
+			feed.canvasState && actorId
+				? previewColorDeltas(drawOps.values(), committedLookup, feed.canvasState.params, actorId)
+				: {};
+		const colors = new Set<string>([
+			...Object.keys(jarAmounts),
+			...Object.keys(jarCapacities),
+			...Object.keys(deltas)
+		]);
+		for (const color of colors) {
+			const remaining = Math.max(0, (jarAmounts[color] ?? 0) + (deltas[color] ?? 0));
+			const capacity = Math.max(1, jarCapacities[color] ?? remaining);
+			levels[color] = Math.max(0, Math.min(1, remaining / capacity));
+		}
+		return levels;
+	});
 
 	onMount(() => {
 		void loadMe();
@@ -107,7 +127,8 @@
 
 	async function loadJarLevels() {
 		if (!me?.authenticated || !me.profile) {
-			jarLevels = {};
+			jarAmounts = {};
+			jarCapacities = {};
 			return;
 		}
 		try {
@@ -115,12 +136,23 @@
 			if (!res.ok) return;
 			const body = (await res.json()) as InkJarsResponse;
 			if (!body.success || !body.jars) return;
-			jarLevels = Object.fromEntries(
-				Object.entries(body.jars).map(([color, jar]) => [color.toLowerCase(), jarRemainingFraction(jar)])
+			jarAmounts = Object.fromEntries(
+				Object.entries(body.jars).map(([color, jar]) => [color.toLowerCase(), jarRemainingAmount(jar)])
+			);
+			jarCapacities = Object.fromEntries(
+				Object.entries(body.jars).map(([color, jar]) => [color.toLowerCase(), Math.max(1, jar.total + jar.deployed)])
 			);
 		} catch {
 			// best-effort visual meter
 		}
+	}
+
+	function hasColorInkAfter(next: Map<string, EditOp>, color: string): boolean {
+		if (!feed.canvasState || !actorId) return true;
+		const deltas = previewColorDeltas(next.values(), committedLookup, feed.canvasState.params, actorId);
+		const lower = color.toLowerCase();
+		const remaining = (jarAmounts[lower] ?? 0) + (deltas[lower] ?? 0);
+		return remaining >= 0;
 	}
 
 	async function loadOnboarding() {
@@ -172,7 +204,13 @@
 			drawNotice = describeError(result.rejected);
 			return;
 		}
-		if (result.changed) drawOps = result.ops;
+		if (result.changed) {
+			if (drawTool === 'paint' && !hasColorInkAfter(result.ops, selectedColor)) {
+				drawNotice = describeError('insufficient_color_ink');
+				return;
+			}
+			drawOps = result.ops;
+		}
 	}
 
 	function onCellPointerDown(cell: { x: number; y: number }) {
@@ -363,7 +401,7 @@
 			</div>
 
 			{#if drawTool === 'paint'}
-				<Palette bind:selected={selectedColor} levels={jarLevels} />
+				<Palette bind:selected={selectedColor} levels={projectedJarLevels} />
 			{/if}
 
 			<div class="commit-row">
