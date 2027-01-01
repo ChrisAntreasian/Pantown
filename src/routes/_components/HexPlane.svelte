@@ -575,6 +575,41 @@
 		}
 	}
 
+	/** Focus a district from the menu without opening the separate district page.
+	 *  Scroll the plane into view, then animate the camera to that region.
+	 */
+	export function focusDistrict(id: string) {
+		const d = placed.find((p) => p.id === id);
+		if (!d) return;
+
+		containerEl?.scrollIntoView({ behavior: 'smooth', block: 'center' });
+
+		mode = 'navigate';
+		selectedId = id;
+		hoveredId = id;
+		pinnedOpen = false;
+		pinned = null;
+		editNotice = null;
+
+		const startX = cam.x;
+		const startY = cam.y;
+		const startZoom = cam.zoom;
+		const targetZoom = clampZoom((0.9 * Math.min(size.w, size.h)) / TILE_SIDE);
+		const startedAt = performance.now();
+		const duration = 520;
+
+		const step = (now: number) => {
+			const progress = Math.min((now - startedAt) / duration, 1);
+			const eased = 1 - Math.pow(1 - progress, 3);
+			cam.x = startX + (d.x - startX) * eased;
+			cam.y = startY + (d.y - startY) * eased;
+			cam.zoom = startZoom + (targetZoom - startZoom) * eased;
+			if (progress < 1) requestAnimationFrame(step);
+		};
+
+		requestAnimationFrame(step);
+	}
+
 	function exitDistrict() {
 		// Leaving the district discards any uncommitted buffer (Cancel semantics).
 		if (committing) return;

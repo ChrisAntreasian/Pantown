@@ -28,6 +28,7 @@
 	// Right slide-in drawer (ticket 020): collapsed by default; the header
 	// toggle and the collapsed edge tab flip it.
 	let drawerOpen = $state(false);
+	let plane = $state<{ focusDistrict: (districtId: string) => void } | null>(null);
 
 	// Magic-link failure banner from `?auth=` / GoTrue `?error_code=` params —
 	// read once, then stripped from the URL (replaceState) so it can't persist
@@ -111,10 +112,16 @@
 	{/if}
 
 	<nav class="plane" aria-label="city map">
-		<HexPlane {me} />
+		<HexPlane bind:this={plane} {me} />
 	</nav>
 
-	<Drawer bind:open={drawerOpen} {me} onSignIn={openAuth} onSignOut={signOut} />
+	<Drawer
+		bind:open={drawerOpen}
+		{me}
+		onSignIn={openAuth}
+		onSignOut={signOut}
+		onSelectDistrict={(districtId) => plane?.focusDistrict(districtId)}
+	/>
 </main>
 
 <style>

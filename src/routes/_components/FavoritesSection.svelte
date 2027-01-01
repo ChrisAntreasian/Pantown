@@ -10,10 +10,12 @@
 	let {
 		me,
 		/** Sections stay idle until the drawer has been opened once. */
-		active = true
+		active = true,
+		onSelectDistrict
 	}: {
 		me: MeResponse | null;
 		active?: boolean;
+		onSelectDistrict?: (districtId: string) => void;
 	} = $props();
 
 	let favorites = $state<FavoriteRow[]>([]);
@@ -85,6 +87,10 @@
 		// The server is the truth — re-read after every outcome.
 		void load();
 	}
+
+	function selectDistrict(districtId: string) {
+		onSelectDistrict?.(districtId);
+	}
 </script>
 
 {#if !me?.authenticated || !me.profile}
@@ -99,7 +105,9 @@
 		<ul class="fav-list" aria-label="favorite districts">
 			{#each favoriteCards as { fav, meta } (fav.district_id)}
 				<li>
-					<a class="fav-name" href="/canvas/{fav.district_id}">{meta.name}</a>
+					<button type="button" class="fav-name" onclick={() => selectDistrict(fav.district_id)}>
+						{meta.name}
+					</button>
 					<span class="fav-meta">
 						{meta.owner_name ?? 'unclaimed'} · {meta.pixel_count} px
 					</span>
@@ -131,7 +139,9 @@
 		<ul class="district-menu" aria-label="all districts">
 			{#each menuDistricts as d (d.id)}
 				<li>
-					<a class="district-name" href="/canvas/{d.id}">{d.name}</a>
+					<button type="button" class="district-name" onclick={() => selectDistrict(d.id)}>
+						{d.name}
+					</button>
 					<span class="district-meta">
 						{d.owner_name ?? 'unclaimed'} · {d.pixel_count} px
 					</span>
@@ -203,9 +213,14 @@
 
 	.fav-name,
 	.district-name {
+		border: none;
+		background: transparent;
+		padding: 0;
 		color: inherit;
 		text-decoration: none;
 		font-weight: 600;
+		font: inherit;
+		cursor: pointer;
 		overflow: hidden;
 		text-overflow: ellipsis;
 		white-space: nowrap;

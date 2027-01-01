@@ -12,12 +12,14 @@
 		open = $bindable(false),
 		me,
 		onSignIn,
-		onSignOut
+		onSignOut,
+		onSelectDistrict
 	}: {
 		open: boolean;
 		me: MeResponse | null;
 		onSignIn: () => void;
 		onSignOut: () => void;
+		onSelectDistrict?: (districtId: string) => void;
 	} = $props();
 
 	let closeBtn = $state<HTMLButtonElement | null>(null);
@@ -98,7 +100,14 @@
 
 		<section class="drawer-section" aria-label="favorite districts">
 			<h2 class="section-h">Favorite districts</h2>
-			<FavoritesSection {me} active={everOpened} />
+				<FavoritesSection
+					{me}
+					active={everOpened}
+					onSelectDistrict={(districtId) => {
+						onSelectDistrict?.(districtId);
+						open = false;
+					}}
+				/>
 		</section>
 	</div>
 
