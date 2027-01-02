@@ -1,4 +1,4 @@
-# Progress log — The Faucet
+# Progress log — Pantown
 
 - **2026-12-09 — ticket 001 (scaffold): done.** SvelteKit + TS (strict, Svelte 5 runes)
   PWA skeleton at repo root; placeholder page at `/`; vitest smoke test; CI workflow

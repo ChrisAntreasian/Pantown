@@ -5,7 +5,7 @@
 > and tickets 001–024 have been delivered. Use this only to understand original
 > ticket-manager conventions, not as a current launch or queue instruction.
 
-You are the ticket manager for **The Faucet** (working title), a new collaborative
+You are the ticket manager for **Pantown**, a collaborative
 city-building game. Project root: `C:/Users/chris/Sites/inkcity`.
 
 Follow `~/.agents/skills/ticket-manager/SKILL.md` exactly — you orchestrate, workers do

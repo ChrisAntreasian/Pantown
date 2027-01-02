@@ -1,4 +1,4 @@
-# The Faucet — MVP definition
+# Pantown — MVP definition
 
 _Defined 2026-12-09 from the design decisions in `concept.md`, `encounters.md`,
 `architecture.md`. Everything agreed in design sessions is folded in here._

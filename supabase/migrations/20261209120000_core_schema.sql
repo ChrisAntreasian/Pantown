@@ -1,5 +1,5 @@
 -- ============================================================================
--- Ticket 002 — Core schema for The Faucet
+-- Ticket 002 — Core schema for Pantown
 -- Sources: docs/design/mvp.md §2, concept.md §2–4, architecture.md §E/§G.
 --
 -- Ground rules baked in here:

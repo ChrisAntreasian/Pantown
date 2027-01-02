@@ -41,7 +41,7 @@ export const handle: Handle = async ({ event, resolve }) => {
 	const supabase = createServerClient(SUPABASE_URL, SUPABASE_ANON_KEY, {
 		auth: {
 			// Explicit key: 127.0.0.1 URLs carry no project ref to derive one from.
-			storageKey: 'faucet-auth-token'
+			storageKey: 'pantown-auth-token'
 		},
 		cookies: {
 			getAll: () => event.cookies.getAll(),

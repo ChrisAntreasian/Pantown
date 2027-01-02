@@ -164,7 +164,7 @@ pixel-by-pixel MVP tooling · TypeScript + lean-SvelteKit-PWA direction · DB-me
 mutation · cheapest-start hosting with portable SQL · P2P trading late-with-abuse-design ·
 starter-ink home bases · ink taps event-only · email magic-link accounts + economic
 Sybil defense · rent from treasury, tax pool = refund/bonus fund · community consumer bank
-as group objective · **working title: The Faucet** · **all tuning numbers are bank
+as group objective · **app name: Pantown** · **all tuning numbers are bank
 parameters, extensible like encounters (parameter registry)** · **live editing committed
 as early feature; per-cell commit RPCs from day one** · **pixel updates ride
 district-scoped Supabase Realtime with polling fallback; no other WebSocket
