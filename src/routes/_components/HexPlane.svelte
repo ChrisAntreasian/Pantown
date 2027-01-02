@@ -1027,6 +1027,16 @@ component (canvas page carries a third variant) under ticket 015. -->
 						ry={2}
 						fill={`#${d.base_color}`}
 					/>
+					<image
+						class="district-thumbnail"
+						href={`/api/districts/${encodeURIComponent(d.id)}/thumbnail?v=${d.pixel_version}`}
+						x={d.x - TILE_SIDE / 2}
+						y={d.y - TILE_SIDE / 2}
+						width={TILE_SIDE}
+						height={TILE_SIDE}
+						preserveAspectRatio="none"
+						aria-hidden="true"
+					/>
 					{#if showPixels(d)}
 						<g>
 							<rect
@@ -1381,6 +1391,11 @@ component (canvas page carries a third variant) under ticket 015. -->
 
 	.district-tile-shell.shared-zone {
 		stroke: #ffd23f;
+	}
+
+	.district-thumbnail {
+		pointer-events: none;
+		image-rendering: pixelated;
 	}
 
 	.district-label {
