@@ -674,6 +674,7 @@
 	let drag: { startX: number; startY: number; camX: number; camY: number; moved: boolean } | null =
 		null;
 	let pinch: { dist: number; zoom: number; wx: number; wy: number } | null = null;
+	let clickTimer: ReturnType<typeof setTimeout> | null = null;
 
 	function localPoint(e: PointerEvent) {
 		const rect = containerEl?.getBoundingClientRect();
@@ -705,6 +706,10 @@
 			drag = { startX: p.x, startY: p.y, camX: cam.x, camY: cam.y, moved: false };
 			pinch = null;
 		} else if (pointers.size >= 2) {
+			if (clickTimer) {
+				clearTimeout(clickTimer);
+				clickTimer = null;
+			}
 			// A second pointer joins: stop painting so lifting one finger
 			// mid-gesture never resumes an unintended stroke.
 			painting = false;
@@ -773,12 +778,57 @@
 		}
 		if (pointers.size < 2) pinch = null;
 		if (pointers.size === 0) {
-			if (wasTracked && drag && !drag.moved) void handleClick(p.x, p.y);
+			if (wasTracked && drag && !drag.moved) {
+				if (clickTimer) clearTimeout(clickTimer);
+				clickTimer = setTimeout(() => {
+					clickTimer = null;
+					void handleClick(p.x, p.y);
+				}, 240);
+			}
 			drag = null;
 			painting = false;
 			lastPaintCell = null;
 			if (mode === 'navigate') hoveredId = null;
 		}
+
+	}
+
+	/** Double-click: districts open directly; empty map space zooms toward the
+	 * clicked world point. The delayed single click is cancelled below. */
+	function onDoubleClick(e: MouseEvent) {
+		if (mode !== 'navigate' || !containerEl) return;
+		e.preventDefault();
+		if (clickTimer) {
+			clearTimeout(clickTimer);
+			clickTimer = null;
+		}
+		if (e.target instanceof Element && e.target.closest('button, a, input')) return;
+
+		const rect = containerEl.getBoundingClientRect();
+		const sx = e.clientX - rect.left;
+		const sy = e.clientY - rect.top;
+		const world = screenToWorld(sx, sy);
+		const cell = pixelToAxial(world.x, world.y, PLANE_HEX_RADIUS);
+		const district = placed.find((d) => d.cell.q === cell.q && d.cell.r === cell.r);
+		if (district) {
+			enterDistrict(district.id);
+			return;
+		}
+
+		const from = { ...cam };
+		const targetZoom = clampZoom(cam.zoom * 2);
+		const startedAt = performance.now();
+		const duration = 260;
+		const step = (now: number) => {
+			const progress = Math.min((now - startedAt) / duration, 1);
+			const eased = 1 - Math.pow(1 - progress, 3);
+			const zoom = from.zoom + (targetZoom - from.zoom) * eased;
+			cam.zoom = zoom;
+			cam.x = world.x - (sx - size.w / 2) / zoom;
+			cam.y = world.y - (sy - size.h / 2) / zoom;
+			if (progress < 1) requestAnimationFrame(step);
+		};
+		requestAnimationFrame(step);
 	}
 
 	/** Click (not drag) — mode-dependent behaviour. */
@@ -929,6 +979,7 @@
 			containerEl?.removeEventListener('wheel', onWheel);
 			window.removeEventListener('keydown', onKeydown, true);
 			clearInterval(poll);
+			if (clickTimer) clearTimeout(clickTimer);
 		};
 	});
 
@@ -991,6 +1042,7 @@ component (canvas page carries a third variant) under ticket 015. -->
 	onpointermove={onPointerMove}
 	onpointerup={onPointerEnd}
 	onpointercancel={onPointerEnd}
+	ondblclick={onDoubleClick}
 	onpointerleave={() => {
 		if (mode === 'navigate') hoveredId = null;
 	}}
